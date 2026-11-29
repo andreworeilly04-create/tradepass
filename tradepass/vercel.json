@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/expiration-alerts",
-      "schedule": "0 13 * * *"
+      "schedule": "0 16 * * *"
     }
   ]
 }
