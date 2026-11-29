@@ -148,11 +148,13 @@ export default function Header() {
               <>
                 <a href="#how-it-works" className="hover:text-white transition">How It Works</a>
                 <a href="#pricing" className="hover:text-white transition">Pricing</a>
+                <a href="#contact" className="hover:text-white transition">Contact</a>
               </>
             ) : (
               <>
                 <Link href="/#how-it-works" className="hover:text-white transition">How It Works</Link>
                 <Link href="/#pricing" className="hover:text-white transition">Pricing</Link>
+                <Link href="/#contact" className="hover:text-white transition">Contact</Link>
               </>
             )}
           </nav>
@@ -337,6 +339,14 @@ export default function Header() {
                       >
                         Pricing
                       </a>
+                      <a 
+                        href="#contact" 
+                        onClick={() => setMobileMenuOpen(false)}
+                        tabIndex={mobileMenuOpen ? 0 : -1}
+                        className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
+                      >
+                        Contact
+                      </a>
                     </>
                   ) : (
                     <>
@@ -355,6 +365,14 @@ export default function Header() {
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
                       >
                         Pricing
+                      </Link>
+                      <Link 
+                        href="/#contact" 
+                        onClick={() => setMobileMenuOpen(false)}
+                        tabIndex={mobileMenuOpen ? 0 : -1}
+                        className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
+                      >
+                        Contact
                       </Link>
                     </>
                   )}
