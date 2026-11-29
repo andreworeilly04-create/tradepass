@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   FileText,
   UserCheck,
-  Palette
+  Palette,
+  Phone
 } from 'lucide-react';
 
 export default function HomePage() {
@@ -253,6 +254,33 @@ export default function HomePage() {
             </Link>
           </article>
 
+        </div>
+      </section>
+
+      {/* Contact Section */}
+      <section id="contact" className="px-4 sm:px-6 py-16 sm:py-20 bg-slate-900/50 border-t border-slate-800/80 scroll-mt-24" aria-labelledby="contact-heading">
+        <div className="max-w-3xl mx-auto text-center">
+          <span className="text-xs font-bold uppercase tracking-wider text-blue-400">Direct Support</span>
+          <h2 id="contact-heading" className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mt-2">
+            Need Help Getting Set Up? Give Us a Call or Text.
+          </h2>
+          <p className="text-sm sm:text-base text-slate-400 mt-3 max-w-2xl mx-auto leading-relaxed">
+            Have questions about crew plans, uploading OSHA cards, or setting up foreman access? Call or Text directly and talk to a real person.
+          </p>
+
+          <div className="mt-8 flex justify-center">
+            <a
+              href="tel:+13525386816"
+              className="w-full sm:w-auto inline-flex items-center justify-center space-x-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-base sm:text-lg px-7 py-4 rounded-xl shadow-xl shadow-blue-900/20 transition"
+            >
+              <Phone className="w-5 h-5 shrink-0" />
+              <span>Call (352) 538-6816</span>
+            </a>
+          </div>
+
+          <p className="mt-4 text-xs text-slate-500">
+            Tap or click to call or text directly from your phone or computer
+          </p>
         </div>
       </section>
 
