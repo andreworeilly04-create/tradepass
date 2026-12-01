@@ -52,7 +52,7 @@ const INITIAL_DEMO_WORKERS: DemoWorker[] = [
     role: 'Crew Foreman',
     category: 'OSHA / Safety',
     credential: 'Aerial & Scissor Lift Cert',
-    referenceCode: 'LIFT-20491',
+    referenceCode: 'OSHA-20491',
     expiresOn: '2026-12-18',
     alertNote: '15 & 7-day alerts active',
     status: 'Expiring Soon',
@@ -63,7 +63,7 @@ const INITIAL_DEMO_WORKERS: DemoWorker[] = [
     role: 'Painter',
     category: 'Trade License',
     credential: 'Lead Paint RRP Certificate',
-    referenceCode: 'RRP-55910',
+    referenceCode: 'LIC-55910',
     expiresOn: '2026-10-01',
     alertNote: '1-day & overdue alert sent',
     status: 'Expired',
@@ -107,14 +107,30 @@ export default function HomePage() {
     if (!workerName.trim()) return;
 
     const suffix = String(Math.floor(10000 + Math.random() * 90000));
+    const combinedText = `${workerName} ${workerRole} ${workerCredential}`.toLowerCase();
+
+    let prefix = 'OSHA';
+    if (combinedText.includes('osha') || workerCategory === 'OSHA / Safety') {
+      prefix = 'OSHA';
+    } else if (workerCategory === 'Trade License') {
+      prefix = 'LIC';
+    } else if (workerCategory === 'Liability / Policy') {
+      prefix = 'GL';
+    }
+
     const entry: DemoWorker = {
       id: String(Date.now()),
       name: workerName.trim(),
       role: workerRole.trim() || 'Crew Member',
       category: workerCategory,
       credential: workerCredential.trim() || 'Safety Credential',
-      referenceCode: `TP-${suffix}`,
-      expiresOn: workerStatus === 'Expired' ? '2026-09-15' : workerStatus === 'Expiring Soon' ? '2026-12-22' : '2027-08-15',
+      referenceCode: `${prefix}-${suffix}`,
+      expiresOn:
+        workerStatus === 'Expired'
+          ? '2026-09-15'
+          : workerStatus === 'Expiring Soon'
+            ? '2026-12-22'
+            : '2027-08-15',
       alertNote:
         workerStatus === 'Expired'
           ? 'Overdue alert triggered'
