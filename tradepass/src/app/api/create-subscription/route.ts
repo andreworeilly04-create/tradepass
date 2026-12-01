@@ -646,6 +646,13 @@ export async function POST(req: Request) {
       await cancelAndVoidSubscription(oldSubscription);
     }
 
+    const priorSubs = await stripe.subscriptions.list({
+      customer: customer.id,
+      status: 'all',
+      limit: 1,
+    });
+    const isEligibleForTrial = priorSubs.data.length === 0;
+
     const subscription = await stripe.subscriptions.create({
       customer: customer.id,
       items: [
@@ -653,6 +660,7 @@ export async function POST(req: Request) {
           price: priceId,
         },
       ],
+      ...(isEligibleForTrial ? { trial_period_days: 2 } : {}),
       payment_behavior: 'default_incomplete',
       collection_method: 'charge_automatically',
       payment_settings: {
