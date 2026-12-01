@@ -15,16 +15,22 @@ import {
   Phone,
   RotateCcw,
   ExternalLink,
+  Trash2,
+  ClipboardList,
 } from 'lucide-react';
 
 type CredentialStatus = 'Cleared' | 'Expiring Soon' | 'Expired';
+type CredentialCategory = 'OSHA / Safety' | 'Trade License' | 'Liability / Policy';
 
 interface DemoWorker {
   id: string;
   name: string;
   role: string;
+  category: CredentialCategory;
   credential: string;
+  referenceCode: string;
   expiresOn: string;
+  alertNote: string;
   status: CredentialStatus;
 }
 
@@ -33,25 +39,45 @@ const INITIAL_DEMO_WORKERS: DemoWorker[] = [
     id: '1',
     name: 'Cody Jackson',
     role: 'Lead Painter',
+    category: 'OSHA / Safety',
     credential: 'OSHA 30-Hour Construction',
+    referenceCode: 'OSHA-30-88412',
     expiresOn: '2027-08-15',
+    alertNote: 'Next alert at 30 days out',
     status: 'Cleared',
   },
   {
     id: '2',
     name: 'Marcus Vance',
     role: 'Crew Foreman',
-    credential: 'Aerial Lift / Scissor Lift',
+    category: 'OSHA / Safety',
+    credential: 'Aerial & Scissor Lift Cert',
+    referenceCode: 'LIFT-20491',
     expiresOn: '2026-12-18',
+    alertNote: '15 & 7-day alerts active',
     status: 'Expiring Soon',
   },
   {
     id: '3',
     name: 'Devon Brooks',
     role: 'Painter',
+    category: 'Trade License',
     credential: 'Lead Paint RRP Certificate',
+    referenceCode: 'RRP-55910',
     expiresOn: '2026-10-01',
+    alertNote: '1-day & overdue alert sent',
     status: 'Expired',
+  },
+  {
+    id: '4',
+    name: 'Crew Coverage Policy',
+    role: 'Company Policy',
+    category: 'Liability / Policy',
+    credential: 'General Liability & Trade Bond',
+    referenceCode: 'GL-992041-FL',
+    expiresOn: '2027-04-01',
+    alertNote: '30, 15, 7 & 1-day alerts armed',
+    status: 'Cleared',
   },
 ];
 
@@ -59,9 +85,11 @@ export default function HomePage() {
   const [demoWorkers, setDemoWorkers] = useState<DemoWorker[]>(INITIAL_DEMO_WORKERS);
   const [statusFilter, setStatusFilter] = useState<'All' | CredentialStatus>('All');
   const [gcPreview, setGcPreview] = useState(false);
+  const [showDigest, setShowDigest] = useState(false);
 
   const [workerName, setWorkerName] = useState('');
   const [workerRole, setWorkerRole] = useState('Painter');
+  const [workerCategory, setWorkerCategory] = useState<CredentialCategory>('OSHA / Safety');
   const [workerCredential, setWorkerCredential] = useState('OSHA 10-Hour');
   const [workerStatus, setWorkerStatus] = useState<CredentialStatus>('Cleared');
 
@@ -78,12 +106,21 @@ export default function HomePage() {
     e.preventDefault();
     if (!workerName.trim()) return;
 
+    const suffix = String(Math.floor(10000 + Math.random() * 90000));
     const entry: DemoWorker = {
       id: String(Date.now()),
       name: workerName.trim(),
       role: workerRole.trim() || 'Crew Member',
-      credential: workerCredential.trim() || 'Safety Card',
-      expiresOn: workerStatus === 'Expired' ? '2026-09-15' : '2027-08-15',
+      category: workerCategory,
+      credential: workerCredential.trim() || 'Safety Credential',
+      referenceCode: `TP-${suffix}`,
+      expiresOn: workerStatus === 'Expired' ? '2026-09-15' : workerStatus === 'Expiring Soon' ? '2026-12-22' : '2027-08-15',
+      alertNote:
+        workerStatus === 'Expired'
+          ? 'Overdue alert triggered'
+          : workerStatus === 'Expiring Soon'
+            ? '7-day reminder active'
+            : '30-day alert scheduled',
       status: workerStatus,
     };
 
@@ -101,6 +138,7 @@ export default function HomePage() {
             ...worker,
             status: 'Cleared',
             expiresOn: '2027-11-30',
+            alertNote: 'Renewed • 30-day alert armed',
           };
         }
 
@@ -108,15 +146,21 @@ export default function HomePage() {
           ...worker,
           status: 'Expiring Soon',
           expiresOn: '2026-12-20',
+          alertNote: 'Flagged • 15 & 7-day alerts active',
         };
       })
     );
+  }
+
+  function handleRemoveWorker(id: string) {
+    setDemoWorkers((prev) => prev.filter((worker) => worker.id !== id));
   }
 
   function handleResetDemo() {
     setDemoWorkers(INITIAL_DEMO_WORKERS);
     setStatusFilter('All');
     setGcPreview(false);
+    setShowDigest(false);
   }
 
   return (
@@ -244,25 +288,33 @@ export default function HomePage() {
             See Who Is Cleared Before Gate Check
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-3 max-w-2xl mx-auto leading-relaxed">
-            Renew an expired credential, filter by status, add a sample crew member, or switch to the General Contractor clearance view.
+            Renew an expired credential, filter by status, preview a compliance digest, add a sample worker, or view the General Contractor clearance page.
           </p>
         </div>
 
         <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-xl">
-          {/* Header & View Switcher */}
+          {/* Header & Controls */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
             <div>
               <h3 className="text-lg sm:text-xl font-bold text-white">
-                {gcPreview ? 'GC Job-Site Clearance View' : 'Crew Safety & Compliance Roster'}
+                {gcPreview ? 'GC Job-Site Clearance View' : 'Crew & Policy Compliance Roster'}
               </h3>
               <p className="text-xs sm:text-sm text-slate-400 mt-1">
                 {gcPreview
                   ? 'Read-only verification view showing what a General Contractor sees when checking job-site readiness.'
-                  : 'Track worker credentials, spot upcoming renewals, and test how status updates change readiness.'}
+                  : 'Track OSHA certs, trade licenses, and policies with automated expiration alert tracking.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowDigest((prev) => !prev)}
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition"
+              >
+                <ClipboardList className="w-4 h-4 text-emerald-400" />
+                <span>{showDigest ? 'Hide Digest Preview' : 'Preview Digest'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setGcPreview((prev) => !prev)}
@@ -290,7 +342,7 @@ export default function HomePage() {
               </p>
               <p className="mt-1.5 text-2xl font-extrabold text-white">
                 {siteReadyCount}{' '}
-                <span className="text-sm font-normal text-slate-400">/ {demoWorkers.length} workers</span>
+                <span className="text-sm font-normal text-slate-400">/ {demoWorkers.length} records</span>
               </p>
             </div>
 
@@ -311,7 +363,7 @@ export default function HomePage() {
               <p className="mt-1.5 text-2xl font-extrabold text-white">
                 {expiredCount}{' '}
                 <span className="text-sm font-normal text-slate-400">
-                  worker{expiredCount === 1 ? '' : 's'}
+                  item{expiredCount === 1 ? '' : 's'}
                 </span>
               </p>
             </div>
@@ -325,20 +377,44 @@ export default function HomePage() {
                 tradepass.app/passport/sample-crew-clearance
               </span>
               <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-semibold text-emerald-300">
-                Live Read-Only Status
+                No Login Required for GCs
               </span>
             </div>
           )}
 
-          {/* Add Sample Worker Form */}
+          {/* Sample Compliance Digest Preview */}
+          {showDigest && (
+            <div className="mt-5 rounded-xl bg-slate-950 border border-slate-800 p-4 text-xs sm:text-sm text-slate-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <span className="font-bold text-white">Itemized Compliance Digest Preview (Sample)</span>
+                <span className="text-xs text-slate-400">
+                  Ready: {siteReadyCount}/{demoWorkers.length} • Action Needed: {actionNeededCount}
+                </span>
+              </div>
+              <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                {demoWorkers.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong className="text-white">{item.name}</strong> — {item.credential} ({item.referenceCode})
+                    </span>
+                    <span className="text-slate-400">
+                      Exp: {item.expiresOn} • <strong className="text-slate-200">{item.status}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Add Sample Worker / Credential Form */}
           {!gcPreview && (
             <form
               onSubmit={handleAddDemoWorker}
-              className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl bg-slate-950 border border-slate-800 p-4"
+              className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-xl bg-slate-950 border border-slate-800 p-4"
             >
               <input
                 type="text"
-                placeholder="Worker name (e.g. Sam Taylor)"
+                placeholder="Worker or policy name"
                 value={workerName}
                 onChange={(e) => setWorkerName(e.target.value)}
                 className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
@@ -350,9 +426,18 @@ export default function HomePage() {
                 onChange={(e) => setWorkerRole(e.target.value)}
                 className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
+              <select
+                value={workerCategory}
+                onChange={(e) => setWorkerCategory(e.target.value as CredentialCategory)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+              >
+                <option value="OSHA / Safety">OSHA / Safety</option>
+                <option value="Trade License">Trade License</option>
+                <option value="Liability / Policy">Liability / Policy</option>
+              </select>
               <input
                 type="text"
-                placeholder="Credential"
+                placeholder="Credential / License"
                 value={workerCredential}
                 onChange={(e) => setWorkerCredential(e.target.value)}
                 className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
@@ -400,21 +485,32 @@ export default function HomePage() {
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400 bg-slate-900/60">
-                  <th className="py-3 px-4">Worker</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Credential</th>
-                  <th className="py-3 px-4">Expiration</th>
+                  <th className="py-3 px-4">Worker / Record</th>
+                  <th className="py-3 px-4">Type & Credential</th>
+                  <th className="py-3 px-4">Cert / Policy #</th>
+                  <th className="py-3 px-4">Expiration & Alerts</th>
                   <th className="py-3 px-4">Status</th>
-                  {!gcPreview && <th className="py-3 px-4 text-right">Action</th>}
+                  {!gcPreview && <th className="py-3 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {visibleWorkers.map((worker) => (
                   <tr key={worker.id} className="hover:bg-slate-900/40 transition">
-                    <td className="py-3.5 px-4 font-semibold text-white whitespace-nowrap">{worker.name}</td>
-                    <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{worker.role}</td>
-                    <td className="py-3.5 px-4 text-slate-300">{worker.credential}</td>
-                    <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">{worker.expiresOn}</td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="font-semibold text-white">{worker.name}</div>
+                      <div className="text-xs text-slate-400">{worker.role}</div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="text-xs font-semibold text-blue-400">{worker.category}</div>
+                      <div className="text-slate-300">{worker.credential}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-mono text-slate-300 whitespace-nowrap">
+                      {worker.referenceCode}
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="text-slate-200">{worker.expiresOn}</div>
+                      <div className="text-xs text-slate-400">{worker.alertNote}</div>
+                    </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
                         className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -430,13 +526,23 @@ export default function HomePage() {
                     </td>
                     {!gcPreview && (
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleRenewOrCycleStatus(worker.id)}
-                          className="rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 transition"
-                        >
-                          {worker.status === 'Cleared' ? 'Flag Expiring' : 'Renew Cert'}
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleRenewOrCycleStatus(worker.id)}
+                            className="rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 transition"
+                          >
+                            {worker.status === 'Cleared' ? 'Flag Expiring' : 'Renew Cert'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWorker(worker.id)}
+                            aria-label={`Remove ${worker.name}`}
+                            className="rounded-lg border border-slate-800 bg-slate-950 hover:bg-rose-950/50 hover:border-rose-500/40 p-1.5 text-slate-400 hover:text-rose-300 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
