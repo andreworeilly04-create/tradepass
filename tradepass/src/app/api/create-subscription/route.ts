@@ -63,6 +63,22 @@ async function getSubscriptionClientSecret(
   let setupIntent: any = subscription.pending_setup_intent;
   const latestInvoice: any = subscription.latest_invoice;
 
+  // Check pending SetupIntent first so trials collect card details before proceeding
+  if (typeof setupIntent === 'string') {
+    setupIntent = await stripe.setupIntents.retrieve(setupIntent);
+  }
+
+  if (
+    setupIntent?.client_secret &&
+    setupIntent.status !== 'succeeded' &&
+    setupIntent.status !== 'canceled'
+  ) {
+    return {
+      clientSecret: setupIntent.client_secret,
+      intentType: 'setup',
+    };
+  }
+
   if (latestInvoice) {
     let invoice: any = latestInvoice;
 
@@ -128,21 +144,6 @@ async function getSubscriptionClientSecret(
         intentType: 'payment',
       };
     }
-  }
-
-  if (typeof setupIntent === 'string') {
-    setupIntent = await stripe.setupIntents.retrieve(setupIntent);
-  }
-
-  if (
-    setupIntent?.client_secret &&
-    setupIntent.status !== 'succeeded' &&
-    setupIntent.status !== 'canceled'
-  ) {
-    return {
-      clientSecret: setupIntent.client_secret,
-      intentType: 'setup',
-    };
   }
 
   return {
