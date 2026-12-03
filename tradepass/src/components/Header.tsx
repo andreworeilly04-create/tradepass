@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { ExternalLink, Settings, LogOut, Lock, Check, Menu, X } from 'lucide-react';
+import { ExternalLink, Settings, LogOut, Check, Menu, X } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
@@ -166,24 +166,13 @@ export default function Header() {
         <div className="hidden md:flex items-center space-x-3">
           {isDashboard ? (
             <>
-              {isStandardTier ? (
-                <button 
-                  onClick={() => router.push('/signup')}
-                  className="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-800 transition cursor-pointer"
-                  title="Public Passport Link locked on Standard plan"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Upgrade to Share Passport</span>
-                </button>
-              ) : (
-                <button 
-                  onClick={handleCopyPublicLink}
-                  className="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-800 transition cursor-pointer"
-                >
-                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <ExternalLink className="w-3.5 h-3.5 text-blue-400" />}
-                  <span>{copiedLink ? 'Link Copied!' : 'Copy Public GC Link'}</span>
-                </button>
-              )}
+              <button 
+                onClick={handleCopyPublicLink}
+                className="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-800 transition cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <ExternalLink className="w-3.5 h-3.5 text-blue-400" />}
+                <span>{copiedLink ? 'Link Copied!' : 'Copy Public GC Link'}</span>
+              </button>
 
               <div className="w-8 h-8 rounded-full bg-blue-600/30 border border-blue-500/50 text-blue-300 font-extrabold text-xs flex items-center justify-center tracking-wider">
                 {userInitials}
@@ -275,28 +264,14 @@ export default function Header() {
                   </span>
                 </div>
 
-                {isStandardTier ? (
-                  <button 
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      router.push('/signup');
-                    }}
-                    tabIndex={mobileMenuOpen ? 0 : -1}
-                    className="w-full flex items-center justify-center space-x-2 bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-800 transition cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Upgrade to Share Passport</span>
-                  </button>
-                ) : (
-                  <button 
-                    onClick={handleCopyPublicLink}
-                    tabIndex={mobileMenuOpen ? 0 : -1}
-                    className="w-full flex items-center justify-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-800 transition cursor-pointer"
-                  >
-                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <ExternalLink className="w-3.5 h-3.5 text-blue-400" />}
-                    <span>{copiedLink ? 'Link Copied!' : 'Copy Public GC Link'}</span>
-                  </button>
-                )}
+                <button 
+                  onClick={handleCopyPublicLink}
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  className="w-full flex items-center justify-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-800 transition cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <ExternalLink className="w-3.5 h-3.5 text-blue-400" />}
+                  <span>{copiedLink ? 'Link Copied!' : 'Copy Public GC Link'}</span>
+                </button>
 
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <Link 
