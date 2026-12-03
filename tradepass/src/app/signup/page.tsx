@@ -26,7 +26,7 @@ const TIERS = [
       'Up to 10 Worker Profiles',
       'Automated 30 & 15-Day Email Alerts',
       'Internal Credential & Roster Tracking',
-      'Secure Cloud Document Storage',
+      'Shareable GC Public Passport Link',
     ],
   },
   {
@@ -38,8 +38,8 @@ const TIERS = [
     features: [
       'Up to 25 Workers',
       'Automated 30, 15 & 7-day Email Alerts',
-      'Itemized Compliance Digest Reports',
       'Shareable GC Public Passport Link',
+      'Itemized Compliance Digest Reports',
     ],
   },
   {
