@@ -573,6 +573,8 @@ export default function DashboardPage() {
   };
 
   const handleDownloadDigest = () => {
+    if (isStandardTier) return;
+
     const dateStr = getTodayFormattedInTimeZone(activeTimeZone);
 
     let digestText = `===================================================\n`;
@@ -1070,7 +1072,7 @@ export default function DashboardPage() {
             <h3 className="text-base font-bold text-white flex flex-wrap items-center gap-2">
               <span>Shareable GC Public Passport Link</span>
               {isStandardTier && (
-                <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-normal whitespace-nowrap">Standard: Internal Tracking</span>
+                <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-normal whitespace-nowrap">Standard: GC Link Included</span>
               )}
               {isEnterpriseTier && (
                 <span className="text-[10px] bg-sky-500/20 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded font-medium whitespace-nowrap">Custom Branded</span>
@@ -1078,27 +1080,25 @@ export default function DashboardPage() {
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               {isStandardTier 
-                ? 'Standard plan uses internal tracking. Upgrade to Crew Pro ($79/mo) or Enterprise to unlock shareable public roster links & itemized compliance digest reports.' 
+                ? 'Share your live clearance link via text or email with General Contractors. Upgrade to Crew Pro ($79/mo) or Enterprise to unlock itemized compliance digest reports.' 
                 : 'Share your live clearance link via text or email, or export itemized compliance digest reports for General Contractors.'}
             </p>
           </div>
 
-          {isStandardTier ? (
-            <div className="flex items-center space-x-3 w-full md:w-auto justify-end">
-              <div className="flex items-center space-x-1.5 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl whitespace-nowrap">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Public Link &amp; Digest Locked</span>
-              </div>
+          <div className="flex items-center space-y-2 sm:space-y-0 sm:space-x-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
+            {isStandardTier ? (
               <button
+                type="button"
                 onClick={() => router.push('/signup')}
-                className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-amber-500/30 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
+                title="Upgrade to Crew Pro or Enterprise to unlock itemized compliance digest reports"
               >
-                Upgrade to Pro
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Digest (Pro+)</span>
               </button>
-            </div>
-          ) : (
-            <div className="flex items-center space-y-2 sm:space-y-0 sm:space-x-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
+            ) : (
               <button
+                type="button"
                 onClick={handleDownloadDigest}
                 className="w-full sm:w-auto bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-700 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
                 title="Download Itemized Compliance Digest Report"
@@ -1106,52 +1106,52 @@ export default function DashboardPage() {
                 <FileText className="w-4 h-4 text-blue-400 shrink-0" />
                 <span>Digest</span>
               </button>
-              
-              <button
-                type="button"
-                onClick={handleSharePassport}
-                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl transition flex items-center justify-center space-x-1.5 shadow-lg shadow-blue-600/20 cursor-pointer whitespace-nowrap"
-                title="Share via Text, Email, or Messaging Apps"
-              >
-                <Share2 className="w-4 h-4 shrink-0" />
-                <span>Share Link</span>
-              </button>
+            )}
+            
+            <button
+              type="button"
+              onClick={handleSharePassport}
+              className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl transition flex items-center justify-center space-x-1.5 shadow-lg shadow-blue-600/20 cursor-pointer whitespace-nowrap"
+              title="Share via Text, Email, or Messaging Apps"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>Share Link</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={handleCopyPassport}
-                className={`w-full sm:w-auto text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap ${
-                  copiedLink
-                    ? 'bg-emerald-950/60 border-emerald-500 text-emerald-400'
-                    : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-white'
-                }`}
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>Copy Link</span>
-                  </>
-                )}
-              </button>
-
-              {user?.uid && (
-                <a
-                  href={`/passport/${user.uid}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl flex items-center justify-center transition cursor-pointer whitespace-nowrap"
-                  title="Open Public Passport Roster in New Tab"
-                >
-                  <ExternalLink className="w-4 h-4 shrink-0" />
-                </a>
+            <button
+              type="button"
+              onClick={handleCopyPassport}
+              className={`w-full sm:w-auto text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap ${
+                copiedLink
+                  ? 'bg-emerald-950/60 border-emerald-500 text-emerald-400'
+                  : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-white'
+              }`}
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>Copy Link</span>
+                </>
               )}
-            </div>
-          )}
+            </button>
+
+            {user?.uid && (
+              <a
+                href={`/passport/${user.uid}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl flex items-center justify-center transition cursor-pointer whitespace-nowrap"
+                title="Open Public Passport Roster in New Tab"
+              >
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+            )}
+          </div>
         </div>
 
         {/* Compliance Summary Statistics */}
