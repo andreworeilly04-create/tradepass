@@ -618,6 +618,10 @@ export default function HomePage() {
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <span>Internal Credential & Roster Tracking</span>
                 </li>
+                <li className="flex items-start space-x-3">
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+                  <span>Shareable GC Public Passport Link</span>
+                </li>
               </ul>
             </div>
             <Link
@@ -651,11 +655,11 @@ export default function HomePage() {
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Itemized Compliance Digest Reports</span>
+                  <span>Shareable GC Public Passport Link</span>
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Shareable GC Public Passport Link</span>
+                  <span>Itemized Compliance Digest Reports</span>
                 </li>
               </ul>
             </div>
