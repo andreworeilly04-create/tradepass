@@ -197,6 +197,60 @@ function isImageCertificate(url: string): boolean {
   );
 }
 
+function loadImageForPdf(
+  src: string
+): Promise<{ dataUrl: string; format: 'JPEG' | 'PNG'; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    if (!isImageCertificate(src)) {
+      resolve(null);
+      return;
+    }
+
+    const img = new Image();
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+
+    img.onload = () => {
+      try {
+        const naturalW = img.naturalWidth || img.width || 1;
+        const naturalH = img.naturalHeight || img.height || 1;
+
+        if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/jpg')) {
+          resolve({ dataUrl: src, format: 'JPEG', width: naturalW, height: naturalH });
+          return;
+        }
+
+        if (src.startsWith('data:image/png')) {
+          resolve({ dataUrl: src, format: 'PNG', width: naturalW, height: naturalH });
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = naturalW;
+        canvas.height = naturalH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, naturalW, naturalH);
+        resolve({
+          dataUrl: canvas.toDataURL('image/jpeg', 0.8),
+          format: 'JPEG',
+          width: naturalW,
+          height: naturalH,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 async function openCertificateInNewTab(safeUrl: string): Promise<void> {
   if (safeUrl.startsWith('data:')) {
     const response = await fetch(safeUrl);
@@ -403,6 +457,7 @@ export default function DashboardPage() {
   const [workerToEdit, setWorkerToEdit] = useState<Worker | null>(null);
 
   const [copiedLink, setCopiedLink] = useState(false);
+  const [generatingDigest, setGeneratingDigest] = useState(false);
 
   // Add Worker Form State
   const [workerName, setWorkerName] = useState('');
@@ -573,170 +628,211 @@ export default function DashboardPage() {
     }
   };
 
-  const handleDownloadDigest = () => {
-    if (isStandardTier) return;
+  const handleDownloadDigest = async () => {
+    if (isStandardTier || generatingDigest) return;
 
-    const dateStr = getTodayFormattedInTimeZone(activeTimeZone);
-    const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+    try {
+      setGeneratingDigest(true);
 
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 44;
-    const maxWidth = pageWidth - margin * 2;
-    let y = 48;
+      const dateStr = getTodayFormattedInTimeZone(activeTimeZone);
+      const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
 
-    const ensureSpace = (neededHeight: number) => {
-      if (y + neededHeight > pageHeight - margin) {
-        pdf.addPage();
-        y = 48;
-      }
-    };
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 44;
+      const maxWidth = pageWidth - margin * 2;
+      let y = 48;
 
-    const writeWrappedText = (
-      text: string,
-      options?: {
-        fontSize?: number;
-        style?: 'normal' | 'bold';
-        color?: [number, number, number];
-        indent?: number;
-        lineHeight?: number;
-      }
-    ) => {
-      const fontSize = options?.fontSize ?? 10;
-      const style = options?.style ?? 'normal';
-      const color = options?.color ?? [30, 41, 59];
-      const indent = options?.indent ?? 0;
-      const lineHeight = options?.lineHeight ?? fontSize * 1.4;
-
-      pdf.setFont('helvetica', style);
-      pdf.setFontSize(fontSize);
-      pdf.setTextColor(color[0], color[1], color[2]);
-
-      const lines: string[] = pdf.splitTextToSize(text, maxWidth - indent);
-      for (const line of lines) {
-        ensureSpace(lineHeight);
-        pdf.text(line, margin + indent, y);
-        y += lineHeight;
-      }
-    };
-
-    // Header Banner
-    writeWrappedText('TRADEPASS COMPLIANCE DIGEST REPORT', {
-      fontSize: 16,
-      style: 'bold',
-      color: [15, 23, 42],
-      lineHeight: 22,
-    });
-    writeWrappedText(`Company: ${companyName}`, {
-      fontSize: 10.5,
-      style: 'bold',
-      color: [30, 41, 59],
-    });
-    writeWrappedText(
-      `Plan Tier: ${planTierDisplay}  |  Generated: ${dateStr} (${activeTimeZone})`,
-      {
-        fontSize: 9.5,
-        color: [100, 116, 139],
-      }
-    );
-    writeWrappedText(
-      `Active Crew: ${totalActive} / ${isEnterpriseTier ? 'Unlimited' : maxWorkers}`,
-      {
-        fontSize: 9.5,
-        color: [100, 116, 139],
-        lineHeight: 18,
-      }
-    );
-
-    // Summary Stats
-    y += 4;
-    writeWrappedText('SUMMARY STATS', {
-      fontSize: 11,
-      style: 'bold',
-      color: [15, 23, 42],
-      lineHeight: 16,
-    });
-    writeWrappedText(
-      `Compliant: ${compliantCount}   •   Expiring Soon (Within 30 Days): ${warningCount}   •   Action Needed (Expired): ${expiredCount}`,
-      {
-        fontSize: 10,
-        color: [30, 41, 59],
-        lineHeight: 20,
-      }
-    );
-
-    // Itemized Roster
-    y += 4;
-    writeWrappedText('ITEMIZED WORKER ROSTER BREAKDOWN', {
-      fontSize: 11,
-      style: 'bold',
-      color: [15, 23, 42],
-      lineHeight: 18,
-    });
-
-    if (workers.length === 0) {
-      writeWrappedText('No worker profiles registered in roster.', {
-        fontSize: 10,
-        color: [100, 116, 139],
-      });
-    } else {
-      workers.forEach((w, index) => {
-        const certs = w.certificates || [];
-        ensureSpace(46);
-
-        writeWrappedText(
-          `${index + 1}. ${w.name.toUpperCase()}  [${(w.status || 'Compliant').toUpperCase()}]`,
-          {
-            fontSize: 10.5,
-            style: 'bold',
-            color: [15, 23, 42],
-          }
-        );
-        writeWrappedText(
-          `Trade & Role: ${w.trade || 'General'} — ${w.role}  |  Certificates on File: ${certs.length}`,
-          {
-            fontSize: 9.5,
-            color: [71, 85, 105],
-            indent: 12,
-          }
-        );
-
-        if (certs.length === 0) {
-          writeWrappedText('• No certificates attached.', {
-            fontSize: 9.5,
-            color: [100, 116, 139],
-            indent: 20,
-          });
-        } else {
-          certs.forEach((cert, cIdx) => {
-            const certStatus = getComplianceStatus(cert.expDate, activeTimeZone);
-            const safeUrl = getSafeCertificateUrl(cert.fileUrl);
-            const docLabel = cert.fileName
-              ? `${cert.fileName}${safeUrl?.startsWith('data:image/') ? ' [Embedded Screenshot]' : ''}`
-              : 'None';
-
-            writeWrappedText(
-              `${cIdx + 1}) ${cert.label || 'Credential'} [${certStatus.toUpperCase()}] — Policy/Cert #: ${cert.certNumber || 'N/A'} — Exp: ${formatDateString(cert.expDate)}`,
-              {
-                fontSize: 9.5,
-                color: [30, 41, 59],
-                indent: 20,
-              }
-            );
-            writeWrappedText(`Document: ${docLabel}`, {
-              fontSize: 9,
-              color: [100, 116, 139],
-              indent: 32,
-            });
-          });
+      const ensureSpace = (neededHeight: number) => {
+        if (y + neededHeight > pageHeight - margin) {
+          pdf.addPage();
+          y = 48;
         }
+      };
 
-        y += 8;
+      const writeWrappedText = (
+        text: string,
+        options?: {
+          fontSize?: number;
+          style?: 'normal' | 'bold';
+          color?: [number, number, number];
+          indent?: number;
+          lineHeight?: number;
+        }
+      ) => {
+        const fontSize = options?.fontSize ?? 10;
+        const style = options?.style ?? 'normal';
+        const color = options?.color ?? [30, 41, 59];
+        const indent = options?.indent ?? 0;
+        const lineHeight = options?.lineHeight ?? fontSize * 1.4;
+
+        pdf.setFont('helvetica', style);
+        pdf.setFontSize(fontSize);
+        pdf.setTextColor(color[0], color[1], color[2]);
+
+        const lines: string[] = pdf.splitTextToSize(text, maxWidth - indent);
+        for (const line of lines) {
+          ensureSpace(lineHeight);
+          pdf.text(line, margin + indent, y);
+          y += lineHeight;
+        }
+      };
+
+      // Header Banner
+      writeWrappedText('TRADEPASS COMPLIANCE DIGEST REPORT', {
+        fontSize: 16,
+        style: 'bold',
+        color: [15, 23, 42],
+        lineHeight: 22,
       });
-    }
+      writeWrappedText(`Company: ${companyName}`, {
+        fontSize: 10.5,
+        style: 'bold',
+        color: [30, 41, 59],
+      });
+      writeWrappedText(
+        `Plan Tier: ${planTierDisplay}  |  Generated: ${dateStr} (${activeTimeZone})`,
+        {
+          fontSize: 9.5,
+          color: [100, 116, 139],
+        }
+      );
+      writeWrappedText(
+        `Active Crew: ${totalActive} / ${isEnterpriseTier ? 'Unlimited' : maxWorkers}`,
+        {
+          fontSize: 9.5,
+          color: [100, 116, 139],
+          lineHeight: 18,
+        }
+      );
 
-    const safeFileName = `TradePass_Compliance_Digest_${companyName.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
-    pdf.save(safeFileName);
+      // Summary Stats
+      y += 4;
+      writeWrappedText('SUMMARY STATS', {
+        fontSize: 11,
+        style: 'bold',
+        color: [15, 23, 42],
+        lineHeight: 16,
+      });
+      writeWrappedText(
+        `Compliant: ${compliantCount}   •   Expiring Soon (Within 30 Days): ${warningCount}   •   Action Needed (Expired): ${expiredCount}`,
+        {
+          fontSize: 10,
+          color: [30, 41, 59],
+          lineHeight: 20,
+        }
+      );
+
+      // Itemized Roster
+      y += 4;
+      writeWrappedText('ITEMIZED WORKER ROSTER BREAKDOWN', {
+        fontSize: 11,
+        style: 'bold',
+        color: [15, 23, 42],
+        lineHeight: 18,
+      });
+
+      if (workers.length === 0) {
+        writeWrappedText('No worker profiles registered in roster.', {
+          fontSize: 10,
+          color: [100, 116, 139],
+        });
+      } else {
+        for (let index = 0; index < workers.length; index += 1) {
+          const w = workers[index];
+          const certs = w.certificates || [];
+          ensureSpace(46);
+
+          writeWrappedText(
+            `${index + 1}. ${w.name.toUpperCase()}  [${(w.status || 'Compliant').toUpperCase()}]`,
+            {
+              fontSize: 10.5,
+              style: 'bold',
+              color: [15, 23, 42],
+            }
+          );
+          writeWrappedText(
+            `Trade & Role: ${w.trade || 'General'} — ${w.role}  |  Certificates on File: ${certs.length}`,
+            {
+              fontSize: 9.5,
+              color: [71, 85, 105],
+              indent: 12,
+            }
+          );
+
+          if (certs.length === 0) {
+            writeWrappedText('• No certificates attached.', {
+              fontSize: 9.5,
+              color: [100, 116, 139],
+              indent: 20,
+            });
+          } else {
+            for (let cIdx = 0; cIdx < certs.length; cIdx += 1) {
+              const cert = certs[cIdx];
+              const certStatus = getComplianceStatus(cert.expDate, activeTimeZone);
+              const safeUrl = getSafeCertificateUrl(cert.fileUrl);
+
+              writeWrappedText(
+                `${cIdx + 1}) ${cert.label || 'Credential'} [${certStatus.toUpperCase()}] — Policy/Cert #: ${cert.certNumber || 'N/A'} — Exp: ${formatDateString(cert.expDate)}`,
+                {
+                  fontSize: 9.5,
+                  color: [30, 41, 59],
+                  indent: 20,
+                }
+              );
+
+              if (safeUrl) {
+                const imgAsset = await loadImageForPdf(safeUrl);
+                if (imgAsset) {
+                  const imgIndent = 32;
+                  const availWidth = Math.min(maxWidth - imgIndent, 320);
+                  const maxImgHeight = 150;
+                  const aspectRatio = imgAsset.width / imgAsset.height;
+
+                  let drawW = availWidth;
+                  let drawH = drawW / aspectRatio;
+
+                  if (drawH > maxImgHeight) {
+                    drawH = maxImgHeight;
+                    drawW = drawH * aspectRatio;
+                  }
+
+                  writeWrappedText(`Document: ${cert.fileName || 'Certificate Screenshot'}`, {
+                    fontSize: 9,
+                    color: [100, 116, 139],
+                    indent: imgIndent,
+                    lineHeight: 13,
+                  });
+
+                  ensureSpace(drawH + 10);
+                  pdf.addImage(imgAsset.dataUrl, imgAsset.format, margin + imgIndent, y, drawW, drawH);
+                  y += drawH + 10;
+                } else {
+                  writeWrappedText(`Document: ${cert.fileName || 'Attached File'}`, {
+                    fontSize: 9,
+                    color: [100, 116, 139],
+                    indent: 32,
+                  });
+                }
+              } else {
+                writeWrappedText('Document: None', {
+                  fontSize: 9,
+                  color: [100, 116, 139],
+                  indent: 32,
+                });
+              }
+            }
+          }
+
+          y += 8;
+        }
+      }
+
+      const safeFileName = `TradePass_Compliance_Digest_${companyName.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
+      pdf.save(safeFileName);
+    } finally {
+      setGeneratingDigest(false);
+    }
   };
 
   // Add Modal Certificate Handlers
@@ -1205,11 +1301,12 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={handleDownloadDigest}
-                className="w-full sm:w-auto bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-700 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
+                disabled={generatingDigest}
+                className="w-full sm:w-auto bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-700 flex items-center justify-center space-x-1.5 transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
                 title="Download Itemized Compliance Digest PDF"
               >
                 <FileText className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>Digest PDF</span>
+                <span>{generatingDigest ? 'Building PDF...' : 'Digest PDF'}</span>
               </button>
             )}
             
