@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { jsPDF } from 'jspdf';
 import { 
   Users, 
   AlertTriangle, 
@@ -576,62 +577,166 @@ export default function DashboardPage() {
     if (isStandardTier) return;
 
     const dateStr = getTodayFormattedInTimeZone(activeTimeZone);
+    const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
 
-    let digestText = `===================================================\n`;
-    digestText += `         TRADEPASS COMPLIANCE DIGEST REPORT        \n`;
-    digestText += `===================================================\n`;
-    digestText += `Company: ${companyName}\n`;
-    digestText += `Plan Tier: ${planTierDisplay}\n`;
-    digestText += `Generated Date: ${dateStr} (${activeTimeZone})\n`;
-    digestText += `Total Active Workers: ${totalActive} / ${isEnterpriseTier ? 'Unlimited' : maxWorkers}\n`;
-    digestText += `===================================================\n\n`;
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 44;
+    const maxWidth = pageWidth - margin * 2;
+    let y = 48;
 
-    digestText += `SUMMARY STATS:\n`;
-    digestText += `- Compliant: ${compliantCount}\n`;
-    digestText += `- Expiring Soon (Within 30 Days): ${warningCount}\n`;
-    digestText += `- Action Needed (Expired): ${expiredCount}\n\n`;
+    const ensureSpace = (neededHeight: number) => {
+      if (y + neededHeight > pageHeight - margin) {
+        pdf.addPage();
+        y = 48;
+      }
+    };
 
-    digestText += `===================================================\n`;
-    digestText += `ITEMIZED WORKER ROSTER BREAKDOWN:\n`;
-    digestText += `===================================================\n\n`;
+    const writeWrappedText = (
+      text: string,
+      options?: {
+        fontSize?: number;
+        style?: 'normal' | 'bold';
+        color?: [number, number, number];
+        indent?: number;
+        lineHeight?: number;
+      }
+    ) => {
+      const fontSize = options?.fontSize ?? 10;
+      const style = options?.style ?? 'normal';
+      const color = options?.color ?? [30, 41, 59];
+      const indent = options?.indent ?? 0;
+      const lineHeight = options?.lineHeight ?? fontSize * 1.4;
+
+      pdf.setFont('helvetica', style);
+      pdf.setFontSize(fontSize);
+      pdf.setTextColor(color[0], color[1], color[2]);
+
+      const lines: string[] = pdf.splitTextToSize(text, maxWidth - indent);
+      for (const line of lines) {
+        ensureSpace(lineHeight);
+        pdf.text(line, margin + indent, y);
+        y += lineHeight;
+      }
+    };
+
+    // Header Banner
+    writeWrappedText('TRADEPASS COMPLIANCE DIGEST REPORT', {
+      fontSize: 16,
+      style: 'bold',
+      color: [15, 23, 42],
+      lineHeight: 22,
+    });
+    writeWrappedText(`Company: ${companyName}`, {
+      fontSize: 10.5,
+      style: 'bold',
+      color: [30, 41, 59],
+    });
+    writeWrappedText(
+      `Plan Tier: ${planTierDisplay}  |  Generated: ${dateStr} (${activeTimeZone})`,
+      {
+        fontSize: 9.5,
+        color: [100, 116, 139],
+      }
+    );
+    writeWrappedText(
+      `Active Crew: ${totalActive} / ${isEnterpriseTier ? 'Unlimited' : maxWorkers}`,
+      {
+        fontSize: 9.5,
+        color: [100, 116, 139],
+        lineHeight: 18,
+      }
+    );
+
+    // Summary Stats
+    y += 4;
+    writeWrappedText('SUMMARY STATS', {
+      fontSize: 11,
+      style: 'bold',
+      color: [15, 23, 42],
+      lineHeight: 16,
+    });
+    writeWrappedText(
+      `Compliant: ${compliantCount}   •   Expiring Soon (Within 30 Days): ${warningCount}   •   Action Needed (Expired): ${expiredCount}`,
+      {
+        fontSize: 10,
+        color: [30, 41, 59],
+        lineHeight: 20,
+      }
+    );
+
+    // Itemized Roster
+    y += 4;
+    writeWrappedText('ITEMIZED WORKER ROSTER BREAKDOWN', {
+      fontSize: 11,
+      style: 'bold',
+      color: [15, 23, 42],
+      lineHeight: 18,
+    });
 
     if (workers.length === 0) {
-      digestText += `No worker profiles registered in roster.\n`;
+      writeWrappedText('No worker profiles registered in roster.', {
+        fontSize: 10,
+        color: [100, 116, 139],
+      });
     } else {
       workers.forEach((w, index) => {
         const certs = w.certificates || [];
-        digestText += `${index + 1}. WORKER: ${w.name.toUpperCase()}\n`;
-        digestText += `   - Trade & Role: ${w.trade || 'General'} — ${w.role}\n`;
-        digestText += `   - Overall Compliance Status: [${w.status?.toUpperCase()}]\n`;
-        digestText += `   - Certificates on File (${certs.length}):\n`;
+        ensureSpace(46);
+
+        writeWrappedText(
+          `${index + 1}. ${w.name.toUpperCase()}  [${(w.status || 'Compliant').toUpperCase()}]`,
+          {
+            fontSize: 10.5,
+            style: 'bold',
+            color: [15, 23, 42],
+          }
+        );
+        writeWrappedText(
+          `Trade & Role: ${w.trade || 'General'} — ${w.role}  |  Certificates on File: ${certs.length}`,
+          {
+            fontSize: 9.5,
+            color: [71, 85, 105],
+            indent: 12,
+          }
+        );
 
         if (certs.length === 0) {
-          digestText += `     * No certificates attached.\n`;
+          writeWrappedText('• No certificates attached.', {
+            fontSize: 9.5,
+            color: [100, 116, 139],
+            indent: 20,
+          });
         } else {
           certs.forEach((cert, cIdx) => {
             const certStatus = getComplianceStatus(cert.expDate, activeTimeZone);
             const safeUrl = getSafeCertificateUrl(cert.fileUrl);
-            digestText += `     ${cIdx + 1}) ${cert.label || 'Credential'} [${certStatus.toUpperCase()}]\n`;
-            digestText += `        - Policy / Cert #: ${cert.certNumber || 'N/A'}\n`;
-            digestText += `        - Expiration: ${formatDateString(cert.expDate)}\n`;
-            digestText += `        - Document: ${cert.fileName || 'None'}${safeUrl?.startsWith('data:image/') ? ' [Embedded Screenshot]' : ''}\n`;
+            const docLabel = cert.fileName
+              ? `${cert.fileName}${safeUrl?.startsWith('data:image/') ? ' [Embedded Screenshot]' : ''}`
+              : 'None';
+
+            writeWrappedText(
+              `${cIdx + 1}) ${cert.label || 'Credential'} [${certStatus.toUpperCase()}] — Policy/Cert #: ${cert.certNumber || 'N/A'} — Exp: ${formatDateString(cert.expDate)}`,
+              {
+                fontSize: 9.5,
+                color: [30, 41, 59],
+                indent: 20,
+              }
+            );
+            writeWrappedText(`Document: ${docLabel}`, {
+              fontSize: 9,
+              color: [100, 116, 139],
+              indent: 32,
+            });
           });
         }
-        digestText += `---------------------------------------------------\n`;
+
+        y += 8;
       });
     }
 
-    digestText += `\nEnd of Itemized Compliance Digest Report.\n`;
-
-    const blob = new Blob([digestText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `TradePass_Compliance_Digest_${companyName.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const safeFileName = `TradePass_Compliance_Digest_${companyName.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
+    pdf.save(safeFileName);
   };
 
   // Add Modal Certificate Handlers
@@ -1101,10 +1206,10 @@ export default function DashboardPage() {
                 type="button"
                 onClick={handleDownloadDigest}
                 className="w-full sm:w-auto bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-700 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
-                title="Download Itemized Compliance Digest Report"
+                title="Download Itemized Compliance Digest PDF"
               >
                 <FileText className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>Digest</span>
+                <span>Digest PDF</span>
               </button>
             )}
             
