@@ -2130,7 +2130,6 @@ export default function DashboardPage() {
                             </label>
                             <input
                               type="text"
-                              placeholder="e.g. OSHA-30-99482"
                               value={cert.certNumber || ''}
                               onChange={(e) =>
                                 updateAddCertificateField(idx, { certNumber: e.target.value })
