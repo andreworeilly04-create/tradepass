@@ -8,7 +8,15 @@ import { Elements } from '@stripe/react-stripe-js';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import { Check, ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import {
+  Check,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  AlertTriangle,
+  X,
+} from 'lucide-react';
 import CheckoutForm from '@/components/CheckoutForm';
 
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -119,6 +127,7 @@ function SignupFormContent() {
   const [activeSubscriptionId, setActiveSubscriptionId] = useState<
     string | undefined
   >(undefined);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
@@ -175,31 +184,8 @@ function SignupFormContent() {
     }
   };
 
-  const handleStartCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!stripePromise) {
-      setError('Stripe publishable key is not configured.');
-      return;
-    }
-
-    if (isLoggedInUser && profileLoading) {
-      setError(
-        'Loading your account details. Please wait a second and try again.'
-      );
-      return;
-    }
-
-    if (
-      !email ||
-      (!isLoggedInUser && !password) ||
-      !companyName ||
-      !selectedPriceId
-    ) {
-      setError('Please fill in all required fields and select a plan tier.');
-      return;
-    }
-
+  const processCheckoutOrTierChange = async () => {
+    setShowConfirmModal(false);
     setLoading(true);
     setError('');
     setInfoMessage('');
@@ -273,9 +259,70 @@ function SignupFormContent() {
     }
   };
 
+  const handleStartCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!stripePromise) {
+      setError('Stripe publishable key is not configured.');
+      return;
+    }
+
+    if (isLoggedInUser && profileLoading) {
+      setError(
+        'Loading your account details. Please wait a second and try again.'
+      );
+      return;
+    }
+
+    if (
+      !email ||
+      (!isLoggedInUser && !password) ||
+      !companyName ||
+      !selectedPriceId
+    ) {
+      setError('Please fill in all required fields and select a plan tier.');
+      return;
+    }
+
+    // For logged-in users changing tiers, confirm first
+    if (isLoggedInUser) {
+      const currentTierPriceId = getPriceIdForPlanTier(profile?.planTier);
+      if (currentTierPriceId && currentTierPriceId === selectedPriceId) {
+        setError('');
+        setInfoMessage(
+          'You are already subscribed to this tier. Select a different plan to switch tiers, or return to your dashboard.'
+        );
+        return;
+      }
+
+      setError('');
+      setInfoMessage('');
+      setShowConfirmModal(true);
+      return;
+    }
+
+    await processCheckoutOrTierChange();
+  };
+
   const selectedTierObj = TIERS.find(
     (tier) => tier.id && tier.id === selectedPriceId
   );
+
+  const currentTierPriceId = getPriceIdForPlanTier(profile?.planTier);
+  const currentTierObj = TIERS.find(
+    (tier) => tier.id && tier.id === currentTierPriceId
+  );
+
+  const currentTierIndex = TIERS.findIndex(
+    (tier) => tier.id && tier.id === currentTierPriceId
+  );
+  const selectedTierIndex = TIERS.findIndex(
+    (tier) => tier.id && tier.id === selectedPriceId
+  );
+  const isUpgrade =
+    currentTierIndex !== -1 &&
+    selectedTierIndex !== -1 &&
+    selectedTierIndex > currentTierIndex;
 
   const getMaxWorkersForTier = (name?: string) => {
     if (!name) return 10;
@@ -499,6 +546,78 @@ function SignupFormContent() {
           </div>
         )}
       </div>
+
+      {/* Confirmation Modal for Subscription Tier Change */}
+      {showConfirmModal && selectedTierObj && (
+        <div
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={() => setShowConfirmModal(false)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center space-x-2 text-amber-400">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3 className="text-base sm:text-lg font-bold text-white">
+                  Confirm Tier Change
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowConfirmModal(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-300 leading-relaxed mb-4">
+              Are you sure you want to change your subscription
+              {currentTierObj ? (
+                <>
+                  {' '}
+                  from{' '}
+                  <span className="font-bold text-white">
+                    {currentTierObj.name} ({currentTierObj.price}/mo)
+                  </span>
+                </>
+              ) : null}{' '}
+              to{' '}
+              <span className="font-bold text-blue-400">
+                {selectedTierObj.name} ({selectedTierObj.price}/mo)
+              </span>
+              ?
+            </p>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 mb-6 text-xs text-slate-400 leading-relaxed">
+              {isUpgrade
+                ? 'Upgrading unlocks higher worker limits and features immediately. A prorated invoice may be charged to your saved payment method.'
+                : 'Your plan tier and worker allowance will update immediately, and your new monthly rate will apply on your next billing cycle.'}
+            </div>
+
+            <div className="flex space-x-3">
+              <button
+                type="button"
+                onClick={() => setShowConfirmModal(false)}
+                className="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={processCheckoutOrTierChange}
+                disabled={loading}
+                className="w-1/2 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50 shadow-lg shadow-blue-600/20 cursor-pointer"
+              >
+                {loading ? 'Updating...' : 'Yes, Change Tier'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
