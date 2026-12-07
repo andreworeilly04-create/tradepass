@@ -50,49 +50,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
 
       try {
-        const ownDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
-        const ownData = ownDocSnap.exists() ? ownDocSnap.data() : null;
-
-        // If the user already has an active subscription on their own account, treat as owner
-        const ownStatus = ownData?.subscriptionStatus;
-        if (ownStatus === 'active' || ownStatus === 'trialing') {
-          setRole('owner');
-          setTargetOwnerId(currentUser.uid);
-          setLoading(false);
-          return;
-        }
-
-        // Check if this user's email is listed in an Enterprise account's foremanEmails
         const normalizedEmail = currentUser.email?.trim().toLowerCase();
+
+        // 1. Check if this user is an authorized foreman on an active Multi-Crew Enterprise account
         if (normalizedEmail) {
-          const foremanQuery = query(
-            collection(db, 'users'),
-            where('foremanEmails', 'array-contains', normalizedEmail)
-          );
-          const foremanSnaps = await getDocs(foremanQuery);
+          try {
+            const foremanQuery = query(
+              collection(db, 'users'),
+              where('foremanEmails', 'array-contains', normalizedEmail)
+            );
+            const foremanSnaps = await getDocs(foremanQuery);
 
-          const matchingOwner = foremanSnaps.docs.find((d) => {
-            const data = d.data();
-            const tier = String(data?.planTier || '').toLowerCase();
-            const isEnt = tier.includes('enterprise') || tier.includes('multi-crew');
-            const active =
-              data?.subscriptionStatus === 'active' ||
-              data?.subscriptionStatus === 'trialing';
-            return isEnt && active;
-          });
+            const matchingOwner = foremanSnaps.docs.find((d) => {
+              const data = d.data();
+              const tier = String(data?.planTier || '').toLowerCase();
+              const isEnt =
+                tier.includes('enterprise') || tier.includes('multi-crew');
+              const active =
+                data?.subscriptionStatus === 'active' ||
+                data?.subscriptionStatus === 'trialing';
+              return isEnt && active;
+            });
 
-          if (matchingOwner) {
-            setRole('foreman');
-            setTargetOwnerId(matchingOwner.id);
-            setLoading(false);
-            return;
+            if (matchingOwner) {
+              setRole('foreman');
+              setTargetOwnerId(matchingOwner.id);
+              return;
+            }
+          } catch (foremanErr) {
+            console.error('Foreman lookup query failed:', foremanErr);
           }
         }
+
+        // 2. Otherwise fall back to owner view for the signed-in user
+        const ownDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const ownData = ownDocSnap.exists() ? ownDocSnap.data() : null;
+        void ownData;
 
         setRole('owner');
         setTargetOwnerId(currentUser.uid);
       } catch (err) {
-        console.error('Error resolving foreman role:', err);
+        console.error('Error resolving auth role:', err);
         setRole('owner');
         setTargetOwnerId(currentUser.uid);
       } finally {
