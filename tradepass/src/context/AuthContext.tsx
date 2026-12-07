@@ -2,17 +2,17 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
 export type UserRole = 'owner' | 'foreman';
-
-interface UserProfile {
-  role?: UserRole;
-  ownerId?: string;
-  companyId?: string;
-  tier?: string;
-}
 
 interface AuthContextType {
   user: User | null;
@@ -20,7 +20,6 @@ interface AuthContextType {
   role: UserRole;
   isForeman: boolean;
   targetOwnerId: string | null;
-  tier: string | null;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -29,7 +28,6 @@ const AuthContext = createContext<AuthContextType>({
   role: 'owner',
   isForeman: false,
   targetOwnerId: null,
-  tier: null,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -37,7 +35,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<UserRole>('owner');
   const [targetOwnerId, setTargetOwnerId] = useState<string | null>(null);
-  const [tier, setTier] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -46,7 +43,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!currentUser) {
         setRole('owner');
         setTargetOwnerId(null);
-        setTier(null);
         setLoading(false);
         return;
       }
@@ -54,28 +50,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
 
       try {
-        const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-        const profile = userSnap.exists() ? (userSnap.data() as UserProfile) : {};
+        const ownDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const ownData = ownDocSnap.exists() ? ownDocSnap.data() : null;
 
-        if (profile.role === 'foreman' && profile.ownerId) {
-          // Check parent Enterprise account tier if available
-          const ownerSnap = await getDoc(doc(db, 'users', profile.ownerId));
-          const ownerData = ownerSnap.exists() ? ownerSnap.data() : null;
-          const parentTier = ownerData?.tier ?? profile.tier ?? null;
-
-          setRole('foreman');
-          setTargetOwnerId(profile.ownerId);
-          setTier(parentTier);
-        } else {
+        // If the user already has an active subscription on their own account, treat as owner
+        const ownStatus = ownData?.subscriptionStatus;
+        if (ownStatus === 'active' || ownStatus === 'trialing') {
           setRole('owner');
           setTargetOwnerId(currentUser.uid);
-          setTier(profile.tier ?? null);
+          setLoading(false);
+          return;
         }
-      } catch (error) {
-        console.error('Error loading user profile role:', error);
+
+        // Check if this user's email is listed in an Enterprise account's foremanEmails
+        const normalizedEmail = currentUser.email?.trim().toLowerCase();
+        if (normalizedEmail) {
+          const foremanQuery = query(
+            collection(db, 'users'),
+            where('foremanEmails', 'array-contains', normalizedEmail)
+          );
+          const foremanSnaps = await getDocs(foremanQuery);
+
+          const matchingOwner = foremanSnaps.docs.find((d) => {
+            const data = d.data();
+            const tier = String(data?.planTier || '').toLowerCase();
+            const isEnt = tier.includes('enterprise') || tier.includes('multi-crew');
+            const active =
+              data?.subscriptionStatus === 'active' ||
+              data?.subscriptionStatus === 'trialing';
+            return isEnt && active;
+          });
+
+          if (matchingOwner) {
+            setRole('foreman');
+            setTargetOwnerId(matchingOwner.id);
+            setLoading(false);
+            return;
+          }
+        }
+
         setRole('owner');
         setTargetOwnerId(currentUser.uid);
-        setTier(null);
+      } catch (err) {
+        console.error('Error resolving foreman role:', err);
+        setRole('owner');
+        setTargetOwnerId(currentUser.uid);
       } finally {
         setLoading(false);
       }
@@ -84,17 +103,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const isForeman = role === 'foreman';
-
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
         role,
-        isForeman,
+        isForeman: role === 'foreman',
         targetOwnerId,
-        tier,
       }}
     >
       {children}

@@ -40,9 +40,9 @@ import {
 import { db, auth } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 
-const MAX_RAW_INPUT_BYTES = 8 * 1024 * 1024; // Allow up to 8 MB raw photos/screenshots before auto-compression
-const MAX_COMPRESSED_DATA_URL_CHARS = 180 * 1024; // ~180 KB per compressed certificate image
-const MAX_TOTAL_DOC_DATA_CHARS = 800 * 1024; // Stay safely under Firestore's 1 MiB document limit
+const MAX_RAW_INPUT_BYTES = 8 * 1024 * 1024;
+const MAX_COMPRESSED_DATA_URL_CHARS = 180 * 1024;
+const MAX_TOTAL_DOC_DATA_CHARS = 800 * 1024;
 const DEFAULT_TIME_ZONE = 'America/New_York';
 
 interface UserProfile {
@@ -287,7 +287,6 @@ function readImageFileAsDataUrl(file: File): Promise<string> {
       try {
         URL.revokeObjectURL(objectUrl);
 
-        // Scale down large screenshots/photos while keeping text & cert numbers crisp
         const MAX_DIMENSION = 1200;
         let { width, height } = img;
 
@@ -313,7 +312,6 @@ function readImageFileAsDataUrl(file: File): Promise<string> {
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Iteratively compress as JPEG until well under per-certificate budget
         let quality = 0.78;
         let dataUrl = canvas.toDataURL('image/jpeg', quality);
 
@@ -441,15 +439,15 @@ function sanitizeCertificatesForSave(drafts: WorkerCertificate[]): WorkerCertifi
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, isForeman, targetOwnerId } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  
+
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showForemanModal, setShowForemanModal] = useState(false);
   const [showBrandingModal, setShowBrandingModal] = useState(false);
-  
+
   // Worker Deletion, Details & Edit Modals
   const [workerToDelete, setWorkerToDelete] = useState<Worker | null>(null);
   const [deletingWorker, setDeletingWorker] = useState(false);
@@ -483,6 +481,7 @@ export default function DashboardPage() {
   const [brandingLogoUrl, setBrandingLogoUrl] = useState('');
   const [brandingColor, setBrandingColor] = useState('#0ea5e9');
 
+  const activeAccountId = targetOwnerId || user?.uid || null;
   const activeTimeZone = getSafeTimeZone(profile?.timeZone || profile?.timezone);
 
   useEffect(() => {
@@ -492,57 +491,70 @@ export default function DashboardPage() {
   }, [user, loading, router]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !activeAccountId) return;
 
-    const userDocRef = doc(db, 'users', user.uid);
-    const unsubscribeUser = onSnapshot(userDocRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.data() as UserProfile;
-        setProfile(data);
-        if (data.companyLogoUrl) setBrandingLogoUrl(data.companyLogoUrl);
-        if (data.brandColor) setBrandingColor(data.brandColor);
+    const userDocRef = doc(db, 'users', activeAccountId);
+    const unsubscribeUser = onSnapshot(
+      userDocRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data() as UserProfile;
+          setProfile(data);
+          if (data.companyLogoUrl) setBrandingLogoUrl(data.companyLogoUrl);
+          if (data.brandColor) setBrandingColor(data.brandColor);
+        }
+      },
+      (err) => {
+        console.error('Error loading account profile:', err);
       }
-    });
+    );
 
     return () => unsubscribeUser();
-  }, [user]);
+  }, [user, activeAccountId]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !activeAccountId) return;
 
-    const q = query(collection(db, 'users', user.uid, 'workers'));
-    const unsubscribeWorkers = onSnapshot(q, (snapshot) => {
-      const workerList: Worker[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const normalizedCerts = normalizeWorkerCertificates(data);
-        const calculatedStatus = getWorkerOverallStatus(normalizedCerts, activeTimeZone);
-        workerList.push({ 
-          id: docSnap.id, 
-          ...data,
-          certificates: normalizedCerts,
-          docsCount: normalizedCerts.length,
-          status: calculatedStatus 
-        } as Worker);
-      });
-      setWorkers(workerList);
-    });
+    const q = query(collection(db, 'users', activeAccountId, 'workers'));
+    const unsubscribeWorkers = onSnapshot(
+      q,
+      (snapshot) => {
+        const workerList: Worker[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const normalizedCerts = normalizeWorkerCertificates(data);
+          const calculatedStatus = getWorkerOverallStatus(normalizedCerts, activeTimeZone);
+          workerList.push({
+            id: docSnap.id,
+            ...data,
+            certificates: normalizedCerts,
+            docsCount: normalizedCerts.length,
+            status: calculatedStatus,
+          } as Worker);
+        });
+        setWorkers(workerList);
+      },
+      (err) => {
+        console.error('Error loading crew workers:', err);
+      }
+    );
 
     return () => unsubscribeWorkers();
-  }, [user, activeTimeZone]);
+  }, [user, activeAccountId, activeTimeZone]);
 
-  const companyName = profile?.companyName || user?.displayName || 'My Company';
-  
+  const companyName =
+    profile?.companyName || (!isForeman ? user?.displayName : null) || 'My Company';
+
   const rawTier = (profile?.planTier || '').toLowerCase();
   const isEnterpriseTier = rawTier.includes('enterprise') || rawTier.includes('multi-crew');
   const isStandardTier = rawTier.includes('standard') && !isEnterpriseTier;
 
-  const planTierDisplay = isEnterpriseTier 
-    ? 'Multi-Crew Enterprise' 
-    : isStandardTier 
-    ? 'Standard Crew' 
+  const planTierDisplay = isEnterpriseTier
+    ? 'Multi-Crew Enterprise'
+    : isStandardTier
+    ? 'Standard Crew'
     : 'Crew Pro';
-  
+
   const getMaxWorkersLimit = () => {
     if (isEnterpriseTier) return 999;
     if (rawTier.includes('pro')) return 25;
@@ -551,7 +563,7 @@ export default function DashboardPage() {
 
   const maxWorkers = getMaxWorkersLimit();
   const totalActive = workers.length;
-  const isAtCapacity = !isEnterpriseTier && totalActive >= maxWorkers;
+  const isAtCapacity = !isForeman && !isEnterpriseTier && totalActive >= maxWorkers;
   const brandColor = profile?.brandColor || '#0ea5e9';
 
   const subscriptionStatus = profile?.subscriptionStatus;
@@ -569,10 +581,10 @@ export default function DashboardPage() {
     subscriptionStatus === 'trialing';
 
   const handleSharePassport = async () => {
-    if (!user?.uid) return;
+    if (!activeAccountId) return;
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const passportUrl = `${origin}/passport/${user.uid}`;
+    const passportUrl = `${origin}/passport/${activeAccountId}`;
     const shareData = {
       title: `${companyName} - TradePass Clearance Roster`,
       text: `Here is our live TradePass job-site safety clearance roster for ${companyName}:`,
@@ -604,10 +616,10 @@ export default function DashboardPage() {
   };
 
   const handleCopyPassport = async () => {
-    if (!user?.uid) return;
+    if (!activeAccountId) return;
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const passportUrl = `${origin}/passport/${user.uid}`;
+    const passportUrl = `${origin}/passport/${activeAccountId}`;
 
     try {
       if (navigator?.clipboard?.writeText) {
@@ -678,7 +690,6 @@ export default function DashboardPage() {
         }
       };
 
-      // Header Banner
       writeWrappedText('TRADEPASS COMPLIANCE DIGEST REPORT', {
         fontSize: 16,
         style: 'bold',
@@ -706,7 +717,6 @@ export default function DashboardPage() {
         }
       );
 
-      // Summary Stats
       y += 4;
       writeWrappedText('SUMMARY STATS', {
         fontSize: 11,
@@ -723,7 +733,6 @@ export default function DashboardPage() {
         }
       );
 
-      // Itemized Roster
       y += 4;
       writeWrappedText('ITEMIZED WORKER ROSTER BREAKDOWN', {
         fontSize: 11,
@@ -965,7 +974,7 @@ export default function DashboardPage() {
     e.preventDefault();
     setFormError('');
 
-    if (!user || !workerName.trim()) return;
+    if (!user || !activeAccountId || isForeman || !workerName.trim()) return;
 
     if (isAtCapacity) {
       setFormError(`Plan limit reached (${maxWorkers} worker profiles max). Upgrade plan to add more crew members.`);
@@ -988,12 +997,11 @@ export default function DashboardPage() {
     try {
       setSubmitting(true);
 
-      await addDoc(collection(db, 'users', user.uid, 'workers'), {
+      await addDoc(collection(db, 'users', activeAccountId, 'workers'), {
         name: workerName.trim(),
         role: workerRole.trim() || 'Technician',
         trade: workerTrade || 'General',
         certificates: cleanedCerts,
-        // Keep legacy top-level fields synced with the most urgent/primary certificate
         oshaCertNumber: primaryCert?.certNumber || 'N/A',
         oshaExpDate: primaryCert?.expDate || '',
         fileName: primaryCert?.fileName || null,
@@ -1017,6 +1025,7 @@ export default function DashboardPage() {
   };
 
   const openEditWorkerModal = (worker: Worker) => {
+    if (isForeman) return;
     setWorkerDetailsModal(null);
     setEditFormError('');
     setWorkerToEdit(worker);
@@ -1037,7 +1046,7 @@ export default function DashboardPage() {
     e.preventDefault();
     setEditFormError('');
 
-    if (!user || !workerToEdit || !editWorkerName.trim()) return;
+    if (!user || !activeAccountId || isForeman || !workerToEdit || !editWorkerName.trim()) return;
 
     const cleanedCerts = sanitizeCertificatesForSave(editCertificates);
     const totalPayloadSize = cleanedCerts.reduce(
@@ -1055,12 +1064,11 @@ export default function DashboardPage() {
     try {
       setUpdatingWorker(true);
 
-      await updateDoc(doc(db, 'users', user.uid, 'workers', workerToEdit.id), {
+      await updateDoc(doc(db, 'users', activeAccountId, 'workers', workerToEdit.id), {
         name: editWorkerName.trim(),
         role: editWorkerRole.trim() || 'Technician',
         trade: editWorkerTrade || 'General',
         certificates: cleanedCerts,
-        // Keep legacy top-level fields synced with the most urgent/primary certificate
         oshaCertNumber: primaryCert?.certNumber || 'N/A',
         oshaExpDate: primaryCert?.expDate || '',
         fileName: primaryCert?.fileName || null,
@@ -1080,11 +1088,11 @@ export default function DashboardPage() {
   };
 
   const handleDeleteWorker = async () => {
-    if (!user || !workerToDelete) return;
+    if (!user || !activeAccountId || isForeman || !workerToDelete) return;
 
     try {
       setDeletingWorker(true);
-      await deleteDoc(doc(db, 'users', user.uid, 'workers', workerToDelete.id));
+      await deleteDoc(doc(db, 'users', activeAccountId, 'workers', workerToDelete.id));
       setWorkerToDelete(null);
     } catch (err) {
       console.error('Error deleting worker profile:', err);
@@ -1095,12 +1103,12 @@ export default function DashboardPage() {
 
   const handleAddForeman = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !newForemanEmail) return;
+    if (!user || !activeAccountId || isForeman || !newForemanEmail) return;
 
     try {
-      const userRef = doc(db, 'users', user.uid);
+      const userRef = doc(db, 'users', activeAccountId);
       await updateDoc(userRef, {
-        foremanEmails: arrayUnion(newForemanEmail.trim().toLowerCase())
+        foremanEmails: arrayUnion(newForemanEmail.trim().toLowerCase()),
       });
       setNewForemanEmail('');
     } catch (err) {
@@ -1109,11 +1117,11 @@ export default function DashboardPage() {
   };
 
   const handleRemoveForeman = async (emailToRemove: string) => {
-    if (!user) return;
+    if (!user || !activeAccountId || isForeman) return;
     try {
-      const userRef = doc(db, 'users', user.uid);
+      const userRef = doc(db, 'users', activeAccountId);
       await updateDoc(userRef, {
-        foremanEmails: arrayRemove(emailToRemove)
+        foremanEmails: arrayRemove(emailToRemove),
       });
     } catch (err) {
       console.error('Error removing foreman:', err);
@@ -1122,13 +1130,13 @@ export default function DashboardPage() {
 
   const handleSaveBranding = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !activeAccountId || isForeman) return;
 
     try {
-      const userRef = doc(db, 'users', user.uid);
+      const userRef = doc(db, 'users', activeAccountId);
       await updateDoc(userRef, {
         companyLogoUrl: brandingLogoUrl.trim(),
-        brandColor: brandingColor
+        brandColor: brandingColor,
       });
       setShowBrandingModal(false);
     } catch (err) {
@@ -1136,20 +1144,21 @@ export default function DashboardPage() {
     }
   };
 
-  const filteredWorkers = workers.filter(w => 
-    w.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    w.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (w.trade && w.trade.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (w.certificates || []).some(
-      (c) =>
-        c.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (c.certNumber && c.certNumber.toLowerCase().includes(searchTerm.toLowerCase()))
-    )
+  const filteredWorkers = workers.filter(
+    (w) =>
+      w.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      w.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (w.trade && w.trade.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (w.certificates || []).some(
+        (c) =>
+          c.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (c.certNumber && c.certNumber.toLowerCase().includes(searchTerm.toLowerCase()))
+      )
   );
 
-  const compliantCount = workers.filter(w => w.status === 'Compliant').length;
-  const warningCount = workers.filter(w => w.status === 'Warning').length;
-  const expiredCount = workers.filter(w => w.status === 'Expired').length;
+  const compliantCount = workers.filter((w) => w.status === 'Compliant').length;
+  const warningCount = workers.filter((w) => w.status === 'Warning').length;
+  const expiredCount = workers.filter((w) => w.status === 'Expired').length;
 
   if (loading) {
     return (
@@ -1191,24 +1200,24 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 w-full flex-grow">
 
         {/* Navigation & Company Branding Header */}
         <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800/80 pb-6">
           <div className="flex items-center space-x-3.5 min-w-0">
             {profile?.companyLogoUrl ? (
-              <img 
-                src={profile.companyLogoUrl} 
-                alt="Company Logo" 
+              <img
+                src={profile.companyLogoUrl}
+                alt="Company Logo"
                 className="w-12 h-12 object-contain rounded-xl bg-slate-900 border border-slate-800 p-1 shrink-0"
               />
             ) : (
-              <div 
+              <div
                 className="w-12 h-12 rounded-xl flex items-center justify-center font-extrabold text-white text-xl shadow-lg ring-2 ring-white/10 shrink-0"
-                style={{ 
+                style={{
                   backgroundColor: brandColor || '#3b82f6',
-                  boxShadow: `0 0 20px ${brandColor}40`
+                  boxShadow: `0 0 20px ${brandColor}40`,
                 }}
               >
                 {companyName.charAt(0)}
@@ -1227,7 +1236,14 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center space-x-2 flex-wrap gap-y-2">
-            {isEnterpriseTier && (
+            {isForeman && (
+              <span className="text-xs font-bold px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 flex items-center space-x-1.5 whitespace-nowrap">
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Field Foreman View</span>
+              </span>
+            )}
+
+            {!isForeman && isEnterpriseTier && (
               <>
                 <button
                   onClick={() => setShowBrandingModal(true)}
@@ -1247,23 +1263,25 @@ export default function DashboardPage() {
               </>
             )}
 
-            <span 
+            <span
               className="text-xs font-bold px-3 py-1.5 rounded-full border uppercase tracking-wider whitespace-nowrap"
               style={{
                 color: brandColor,
                 borderColor: `${brandColor}40`,
-                backgroundColor: `${brandColor}15`
+                backgroundColor: `${brandColor}15`,
               }}
             >
               {planTierDisplay}
             </span>
 
-            <button
-              onClick={() => router.push('/signup')}
-              className="text-xs text-slate-400 hover:text-white underline transition ml-1 cursor-pointer whitespace-nowrap"
-            >
-              Change Tier
-            </button>
+            {!isForeman && (
+              <button
+                onClick={() => router.push('/signup')}
+                className="text-xs text-slate-400 hover:text-white underline transition ml-1 cursor-pointer whitespace-nowrap"
+              >
+                Change Tier
+              </button>
+            )}
           </div>
         </div>
 
@@ -1280,23 +1298,25 @@ export default function DashboardPage() {
               )}
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              {isStandardTier 
-                ? 'Share your live clearance link via text or email with General Contractors. Upgrade to Crew Pro ($79/mo) or Enterprise to unlock itemized compliance digest reports.' 
+              {isStandardTier
+                ? 'Share your live clearance link via text or email with General Contractors. Upgrade to Crew Pro ($79/mo) or Enterprise to unlock itemized compliance digest reports.'
                 : 'Share your live clearance link via text or email, or export itemized compliance digest reports for General Contractors.'}
             </p>
           </div>
 
           <div className="flex items-center space-y-2 sm:space-y-0 sm:space-x-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
             {isStandardTier ? (
-              <button
-                type="button"
-                onClick={() => router.push('/signup')}
-                className="w-full sm:w-auto bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-amber-500/30 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
-                title="Upgrade to Crew Pro or Enterprise to unlock itemized compliance digest reports"
-              >
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Digest (Pro+)</span>
-              </button>
+              !isForeman && (
+                <button
+                  type="button"
+                  onClick={() => router.push('/signup')}
+                  className="w-full sm:w-auto bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-amber-500/30 flex items-center justify-center space-x-1.5 transition cursor-pointer whitespace-nowrap"
+                  title="Upgrade to Crew Pro or Enterprise to unlock itemized compliance digest reports"
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Digest (Pro+)</span>
+                </button>
+              )
             ) : (
               <button
                 type="button"
@@ -1309,7 +1329,7 @@ export default function DashboardPage() {
                 <span>{generatingDigest ? 'Building PDF...' : 'Digest PDF'}</span>
               </button>
             )}
-            
+
             <button
               type="button"
               onClick={handleSharePassport}
@@ -1342,9 +1362,9 @@ export default function DashboardPage() {
               )}
             </button>
 
-            {user?.uid && (
+            {activeAccountId && (
               <a
-                href={`/passport/${user.uid}`}
+                href={`/passport/${activeAccountId}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl flex items-center justify-center transition cursor-pointer whitespace-nowrap"
@@ -1405,7 +1425,7 @@ export default function DashboardPage() {
               <ShieldAlert className="w-5 h-5 flex-shrink-0" />
               <span>{planTierDisplay} limit reached ({totalActive}/{maxWorkers} worker profiles). Upgrade to Multi-Crew Enterprise for Unlimited Workers &amp; Staff.</span>
             </div>
-            <button 
+            <button
               onClick={() => router.push('/signup')}
               className="bg-amber-500 text-slate-950 font-bold px-4 py-1.5 rounded-lg text-xs hover:bg-amber-400 transition cursor-pointer whitespace-nowrap"
             >
@@ -1418,8 +1438,8 @@ export default function DashboardPage() {
         <section className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
           <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Search crew or certificates..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -1427,17 +1447,19 @@ export default function DashboardPage() {
             />
           </div>
 
-          <button 
-            onClick={() => {
-              setFormError('');
-              setShowUploadModal(true);
-            }}
-            disabled={isAtCapacity}
-            className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm px-4 py-2.5 rounded-xl shadow-lg shadow-blue-600/20 flex items-center justify-center space-x-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>Add Worker Profile</span>
-          </button>
+          {!isForeman && (
+            <button
+              onClick={() => {
+                setFormError('');
+                setShowUploadModal(true);
+              }}
+              disabled={isAtCapacity}
+              className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm px-4 py-2.5 rounded-xl shadow-lg shadow-blue-600/20 flex items-center justify-center space-x-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Add Worker Profile</span>
+            </button>
+          )}
         </section>
 
         {/* Main Crew Roster Table */}
@@ -1450,7 +1472,7 @@ export default function DashboardPage() {
           <div className="overflow-x-auto">
             {filteredWorkers.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-sm">
-                No worker profiles created yet. Click &quot;Add Worker Profile&quot; to build your roster.
+                No worker profiles created yet.{!isForeman ? ' Click "Add Worker Profile" to build your roster.' : ''}
               </div>
             ) : (
               <table className="w-full text-left text-sm text-slate-300 min-w-[680px]">
@@ -1508,29 +1530,33 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end space-x-3">
-                            <button 
-                              onClick={() => openEditWorkerModal(worker)}
-                              className="inline-flex items-center space-x-1 text-xs font-semibold text-amber-400 hover:text-amber-300 transition cursor-pointer"
-                              title="Edit Worker & Certificates"
-                            >
-                              <Pencil className="w-3.5 h-3.5 shrink-0" />
-                              <span>Edit</span>
-                            </button>
+                            {!isForeman && (
+                              <button
+                                onClick={() => openEditWorkerModal(worker)}
+                                className="inline-flex items-center space-x-1 text-xs font-semibold text-amber-400 hover:text-amber-300 transition cursor-pointer"
+                                title="Edit Worker & Certificates"
+                              >
+                                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                                <span>Edit</span>
+                              </button>
+                            )}
 
-                            <button 
+                            <button
                               onClick={() => setWorkerDetailsModal(worker)}
                               className="text-xs font-semibold text-blue-400 hover:text-blue-300 transition cursor-pointer"
                             >
                               View Details
                             </button>
 
-                            <button
-                              onClick={() => setWorkerToDelete(worker)}
-                              className="p-1 text-slate-500 hover:text-rose-400 transition cursor-pointer"
-                              title="Delete Worker Profile"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {!isForeman && (
+                              <button
+                                onClick={() => setWorkerToDelete(worker)}
+                                className="p-1 text-slate-500 hover:text-rose-400 transition cursor-pointer"
+                                title="Delete Worker Profile"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1543,7 +1569,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Modal: Edit Worker & Certificates */}
-        {workerToEdit && (
+        {!isForeman && workerToEdit && (
           <div
             onPaste={handleEditPaste}
             className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
@@ -1554,7 +1580,7 @@ export default function DashboardPage() {
                   <Pencil className="w-4 h-4 shrink-0" />
                   <h3 className="text-base sm:text-lg font-bold text-white">Edit Worker &amp; Certificates</h3>
                 </div>
-                <button 
+                <button
                   onClick={() => setWorkerToEdit(null)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -1574,8 +1600,8 @@ export default function DashboardPage() {
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Worker Full Name
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     required
                     placeholder="e.g. Marcus Vance"
                     value={editWorkerName}
@@ -1608,8 +1634,8 @@ export default function DashboardPage() {
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                       Role / Position
                     </label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       required
                       placeholder="e.g. Flooring Technician"
                       value={editWorkerRole}
@@ -1619,7 +1645,6 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Multiple Certificates Section */}
                 <div className="space-y-3 pt-2 border-t border-slate-800">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -1773,7 +1798,7 @@ export default function DashboardPage() {
                   >
                     Cancel
                   </button>
-                  <button 
+                  <button
                     type="submit"
                     disabled={updatingWorker}
                     className="w-1/2 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50 shadow-lg shadow-blue-600/20 cursor-pointer"
@@ -1795,7 +1820,7 @@ export default function DashboardPage() {
                   <FileCheck className="w-5 h-5 shrink-0" />
                   <h3 className="text-base sm:text-lg font-bold text-white truncate">Worker Certification Details</h3>
                 </div>
-                <button 
+                <button
                   onClick={() => setWorkerDetailsModal(null)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -1835,7 +1860,6 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Itemized Certificates List */}
                 <div className="space-y-2.5">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Certificates on File ({(workerDetailsModal.certificates || []).length})
@@ -1929,16 +1953,18 @@ export default function DashboardPage() {
               </div>
 
               <div className="mt-6 flex space-x-3">
-                <button
-                  onClick={() => openEditWorkerModal(workerDetailsModal)}
-                  className="w-1/2 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center justify-center space-x-1.5"
-                >
-                  <Pencil className="w-3.5 h-3.5 shrink-0" />
-                  <span>Edit Certificates</span>
-                </button>
+                {!isForeman && (
+                  <button
+                    onClick={() => openEditWorkerModal(workerDetailsModal)}
+                    className="w-1/2 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center justify-center space-x-1.5"
+                  >
+                    <Pencil className="w-3.5 h-3.5 shrink-0" />
+                    <span>Edit Certificates</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setWorkerDetailsModal(null)}
-                  className="w-1/2 bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer"
+                  className={`${isForeman ? 'w-full' : 'w-1/2'} bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer`}
                 >
                   Close Details
                 </button>
@@ -1948,7 +1974,7 @@ export default function DashboardPage() {
         )}
 
         {/* Modal: Delete Worker Confirmation */}
-        {workerToDelete && (
+        {!isForeman && workerToDelete && (
           <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 max-w-md w-full mx-4 shadow-2xl">
               <div className="flex justify-between items-center mb-4">
@@ -1956,7 +1982,7 @@ export default function DashboardPage() {
                   <AlertTriangle className="w-5 h-5 shrink-0" />
                   <h3 className="text-base sm:text-lg font-bold text-white">Delete Worker Profile?</h3>
                 </div>
-                <button 
+                <button
                   onClick={() => setWorkerToDelete(null)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -1988,7 +2014,7 @@ export default function DashboardPage() {
         )}
 
         {/* Modal: Add Worker Profile */}
-        {showUploadModal && (
+        {!isForeman && showUploadModal && (
           <div
             onPaste={handleAddPaste}
             className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
@@ -1996,7 +2022,7 @@ export default function DashboardPage() {
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 max-w-lg w-full mx-4 shadow-2xl max-h-[90vh] overflow-y-auto">
               <header className="flex justify-between items-center mb-4">
                 <h3 className="text-base sm:text-lg font-bold text-white">Add Crew Worker Profile</h3>
-                <button 
+                <button
                   onClick={() => setShowUploadModal(false)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -2016,8 +2042,8 @@ export default function DashboardPage() {
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Worker Full Name
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     required
                     placeholder="e.g. Marcus Vance"
                     value={workerName}
@@ -2050,8 +2076,8 @@ export default function DashboardPage() {
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                       Role / Position
                     </label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       required
                       placeholder="e.g. Flooring Technician"
                       value={workerRole}
@@ -2061,7 +2087,6 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Multiple Certificates Section */}
                 <div className="space-y-3 pt-2 border-t border-slate-800">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -2206,7 +2231,7 @@ export default function DashboardPage() {
                   })}
                 </div>
 
-                <button 
+                <button
                   type="submit"
                   disabled={submitting}
                   className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-xs transition disabled:opacity-50 shadow-lg shadow-blue-600/20 cursor-pointer"
@@ -2219,7 +2244,7 @@ export default function DashboardPage() {
         )}
 
         {/* Modal: Foremen Management */}
-        {showForemanModal && (
+        {!isForeman && showForemanModal && (
           <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 max-w-md w-full mx-4 shadow-2xl">
               <header className="flex justify-between items-center mb-4">
@@ -2227,7 +2252,7 @@ export default function DashboardPage() {
                   <UserCheck className="w-5 h-5 text-emerald-400 shrink-0" />
                   <span>Multiple Foreman Accounts</span>
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowForemanModal(false)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -2240,15 +2265,15 @@ export default function DashboardPage() {
               </p>
 
               <form onSubmit={handleAddForeman} className="flex gap-2 mb-4">
-                <input 
-                  type="email" 
+                <input
+                  type="email"
                   required
                   placeholder="foreman@company.com"
                   value={newForemanEmail}
                   onChange={(e) => setNewForemanEmail(e.target.value)}
                   className="flex-grow bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 min-w-0"
                 />
-                <button 
+                <button
                   type="submit"
                   className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-2 rounded-xl text-xs transition cursor-pointer whitespace-nowrap"
                 >
@@ -2263,7 +2288,7 @@ export default function DashboardPage() {
                   profile.foremanEmails.map((email) => (
                     <div key={email} className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 gap-2">
                       <span className="truncate">{email}</span>
-                      <button 
+                      <button
                         onClick={() => handleRemoveForeman(email)}
                         className="text-slate-500 hover:text-rose-400 transition cursor-pointer shrink-0"
                       >
@@ -2278,7 +2303,7 @@ export default function DashboardPage() {
         )}
 
         {/* Modal: Custom Branding */}
-        {showBrandingModal && (
+        {!isForeman && showBrandingModal && (
           <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 max-w-md w-full mx-4 shadow-2xl">
               <header className="flex justify-between items-center mb-4">
@@ -2286,7 +2311,7 @@ export default function DashboardPage() {
                   <Palette className="w-5 h-5 text-sky-400 shrink-0" />
                   <span>Custom Company Branding</span>
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowBrandingModal(false)}
                   className="text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -2303,8 +2328,8 @@ export default function DashboardPage() {
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Company Logo URL
                   </label>
-                  <input 
-                    type="url" 
+                  <input
+                    type="url"
                     placeholder="https://yourcompany.com/logo.png"
                     value={brandingLogoUrl}
                     onChange={(e) => setBrandingLogoUrl(e.target.value)}
@@ -2317,14 +2342,14 @@ export default function DashboardPage() {
                     Brand Accent Color
                   </label>
                   <div className="flex items-center space-x-3">
-                    <input 
-                      type="color" 
+                    <input
+                      type="color"
                       value={brandingColor}
                       onChange={(e) => setBrandingColor(e.target.value)}
                       className="w-10 h-10 rounded-lg bg-transparent cursor-pointer border-0 shrink-0"
                     />
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={brandingColor}
                       onChange={(e) => setBrandingColor(e.target.value)}
                       className="flex-grow bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-sky-500 min-w-0"
@@ -2332,7 +2357,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <button 
+                <button
                   type="submit"
                   className="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-sky-500/20 cursor-pointer"
                 >
