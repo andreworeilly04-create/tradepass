@@ -52,12 +52,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const normalizedEmail = currentUser.email?.trim().toLowerCase();
 
-        // 1. Check if this user is an authorized foreman on an active Multi-Crew Enterprise account
+        // 1. Check if this user is an authorized foreman on an active/trialing Multi-Crew Enterprise account
         if (normalizedEmail) {
           try {
             const foremanQuery = query(
               collection(db, 'users'),
-              where('foremanEmails', 'array-contains', normalizedEmail)
+              where('foremanEmails', 'array-contains', normalizedEmail),
+              where('subscriptionStatus', 'in', ['active', 'trialing'])
             );
             const foremanSnaps = await getDocs(foremanQuery);
 
