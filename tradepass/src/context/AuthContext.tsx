@@ -4,8 +4,6 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
-  doc,
-  getDoc,
   getDocs,
   query,
   where,
@@ -19,7 +17,10 @@ interface AuthContextType {
   loading: boolean;
   role: UserRole;
   isForeman: boolean;
+  canSwitchToForeman: boolean;
   targetOwnerId: string | null;
+  exitForemanView: () => void;
+  enterForemanView: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -27,14 +28,20 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   role: 'owner',
   isForeman: false,
+  canSwitchToForeman: false,
   targetOwnerId: null,
+  exitForemanView: () => {},
+  enterForemanView: () => {},
 });
+
+const FOREMAN_EXIT_STORAGE_KEY = 'tradepass_exit_foreman_view';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<UserRole>('owner');
   const [targetOwnerId, setTargetOwnerId] = useState<string | null>(null);
+  const [matchedEnterpriseOwnerId, setMatchedEnterpriseOwnerId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -43,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!currentUser) {
         setRole('owner');
         setTargetOwnerId(null);
+        setMatchedEnterpriseOwnerId(null);
         setLoading(false);
         return;
       }
@@ -52,7 +60,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const normalizedEmail = currentUser.email?.trim().toLowerCase();
 
-        // 1. Check if this user is an authorized foreman on an active/trialing Multi-Crew Enterprise account
         if (normalizedEmail) {
           try {
             const foremanQuery = query(
@@ -74,8 +81,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             });
 
             if (matchingOwner) {
-              setRole('foreman');
-              setTargetOwnerId(matchingOwner.id);
+              setMatchedEnterpriseOwnerId(matchingOwner.id);
+
+              const hasExited =
+                typeof window !== 'undefined' &&
+                sessionStorage.getItem(FOREMAN_EXIT_STORAGE_KEY) === 'true';
+
+              if (hasExited) {
+                setRole('owner');
+                setTargetOwnerId(currentUser.uid);
+              } else {
+                setRole('foreman');
+                setTargetOwnerId(matchingOwner.id);
+              }
               return;
             }
           } catch (foremanErr) {
@@ -83,15 +101,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // 2. Otherwise fall back to owner view for the signed-in user
-        const ownDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
-        const ownData = ownDocSnap.exists() ? ownDocSnap.data() : null;
-        void ownData;
-
+        setMatchedEnterpriseOwnerId(null);
         setRole('owner');
         setTargetOwnerId(currentUser.uid);
       } catch (err) {
         console.error('Error resolving auth role:', err);
+        setMatchedEnterpriseOwnerId(null);
         setRole('owner');
         setTargetOwnerId(currentUser.uid);
       } finally {
@@ -102,6 +117,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
+  const exitForemanView = () => {
+    if (!user) return;
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(FOREMAN_EXIT_STORAGE_KEY, 'true');
+    }
+    setRole('owner');
+    setTargetOwnerId(user.uid);
+  };
+
+  const enterForemanView = () => {
+    if (!matchedEnterpriseOwnerId) return;
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(FOREMAN_EXIT_STORAGE_KEY);
+    }
+    setRole('foreman');
+    setTargetOwnerId(matchedEnterpriseOwnerId);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -109,7 +142,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         role,
         isForeman: role === 'foreman',
+        canSwitchToForeman: Boolean(matchedEnterpriseOwnerId),
         targetOwnerId,
+        exitForemanView,
+        enterForemanView,
       }}
     >
       {children}
