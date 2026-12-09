@@ -439,7 +439,15 @@ function sanitizeCertificatesForSave(drafts: WorkerCertificate[]): WorkerCertifi
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, loading, isForeman, targetOwnerId } = useAuth();
+  const {
+    user,
+    loading,
+    isForeman,
+    canSwitchToForeman,
+    targetOwnerId,
+    exitForemanView,
+    enterForemanView,
+  } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -493,6 +501,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user || !activeAccountId) return;
 
+    setProfile(null);
     const userDocRef = doc(db, 'users', activeAccountId);
     const unsubscribeUser = onSnapshot(
       userDocRef,
@@ -502,10 +511,13 @@ export default function DashboardPage() {
           setProfile(data);
           if (data.companyLogoUrl) setBrandingLogoUrl(data.companyLogoUrl);
           if (data.brandColor) setBrandingColor(data.brandColor);
+        } else {
+          setProfile({});
         }
       },
       (err) => {
         console.error('Error loading account profile:', err);
+        setProfile({});
       }
     );
 
@@ -515,6 +527,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user || !activeAccountId) return;
 
+    setWorkers([]);
     const q = query(collection(db, 'users', activeAccountId, 'workers'));
     const unsubscribeWorkers = onSnapshot(
       q,
@@ -541,6 +554,14 @@ export default function DashboardPage() {
 
     return () => unsubscribeWorkers();
   }, [user, activeAccountId, activeTimeZone]);
+
+  const handleSignOut = async () => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('tradepass_exit_foreman_view');
+    }
+    await auth.signOut();
+    router.push('/login');
+  };
 
   const companyName =
     profile?.companyName || (!isForeman ? user?.displayName : null) || 'My Company';
@@ -1180,6 +1201,15 @@ export default function DashboardPage() {
             Your TradePass account requires an active subscription to access job-site safety tracking, worker profiles, and compliance features. Please complete your checkout to activate your account.
           </p>
           <div className="space-y-3">
+            {canSwitchToForeman && (
+              <button
+                type="button"
+                onClick={enterForemanView}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-emerald-600/20 cursor-pointer"
+              >
+                Enter Foreman View
+              </button>
+            )}
             <button
               onClick={() => router.push('/signup')}
               className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-blue-600/20 cursor-pointer"
@@ -1187,7 +1217,7 @@ export default function DashboardPage() {
               Choose Plan &amp; Complete Checkout
             </button>
             <button
-              onClick={() => auth.signOut().then(() => router.push('/login'))}
+              onClick={handleSignOut}
               className="w-full bg-slate-800 hover:bg-slate-750 text-slate-300 font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer"
             >
               Sign Out
@@ -1237,10 +1267,29 @@ export default function DashboardPage() {
 
           <div className="flex items-center space-x-2 flex-wrap gap-y-2">
             {isForeman && (
-              <span className="text-xs font-bold px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 flex items-center space-x-1.5 whitespace-nowrap">
-                <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Field Foreman View</span>
-              </span>
+              <>
+                <span className="text-xs font-bold px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 flex items-center space-x-1.5 whitespace-nowrap">
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Field Foreman View</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={exitForemanView}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition cursor-pointer whitespace-nowrap"
+                >
+                  Exit Foreman View
+                </button>
+              </>
+            )}
+
+            {!isForeman && canSwitchToForeman && (
+              <button
+                type="button"
+                onClick={enterForemanView}
+                className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 transition cursor-pointer whitespace-nowrap"
+              >
+                Enter Foreman View
+              </button>
             )}
 
             {!isForeman && isEnterpriseTier && (
