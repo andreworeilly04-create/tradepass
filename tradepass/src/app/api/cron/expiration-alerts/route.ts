@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { Resend } from 'resend';
 
+export const dynamic = 'force-dynamic';
+
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 const FROM_EMAIL =
@@ -9,6 +11,8 @@ const FROM_EMAIL =
   'TradePass Compliance <alerts@tradepasscheck.com>';
 
 const DEFAULT_TIMEZONE = process.env.DEFAULT_TIMEZONE || 'America/New_York';
+
+const ALL_EXPIRATION_MILESTONES = [30, 15, 7, 1];
 
 interface NormalizedCertificate {
   label: string;
@@ -155,25 +159,8 @@ function getWorkerCertificates(
   return [];
 }
 
-function getAllowedMilestones(userData: FirebaseFirestore.DocumentData): number[] {
-  const tier = (
-    userData.planTier ||
-    userData.subscriptionTier ||
-    'Standard Crew'
-  )
-    .toString()
-    .toLowerCase()
-    .trim();
-
-  if (tier.includes('multi') || tier.includes('enterprise')) {
-    return [30, 15, 7, 1];
-  }
-
-  if (tier.includes('pro')) {
-    return [30, 15, 7];
-  }
-
-  return [30, 15];
+function getAllowedMilestones(_userData: FirebaseFirestore.DocumentData): number[] {
+  return ALL_EXPIRATION_MILESTONES;
 }
 
 async function getCompanyRecipients(
