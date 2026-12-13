@@ -249,6 +249,16 @@ export async function POST(req: Request) {
     }
 
     // ==========================================
+    // CHECK FIRESTORE USER STATE (FREE TIER RESETS PAID SUBS)
+    // ==========================================
+
+    const userSnap = await adminDb.collection('users').doc(uid).get();
+    const userData = userSnap.exists ? userSnap.data() : null;
+    const isCurrentlyOnFreeTier =
+      (userData?.planTier || '').toString().toLowerCase() === 'free' &&
+      !userData?.subscriptionId;
+
+    // ==========================================
     // FIND OR CREATE STRIPE CUSTOMER (STRICT UID MATCH)
     // ==========================================
 
@@ -286,7 +296,9 @@ export async function POST(req: Request) {
     // FIND EXISTING SUBSCRIPTION
     // ==========================================
 
-    let activeSubId: string | null = subscriptionId || null;
+    let activeSubId: string | null = isCurrentlyOnFreeTier
+      ? null
+      : subscriptionId || userData?.subscriptionId || null;
 
     if (activeSubId) {
       try {
@@ -303,7 +315,7 @@ export async function POST(req: Request) {
       }
     }
 
-    if (!activeSubId) {
+    if (!activeSubId && !isCurrentlyOnFreeTier) {
       const existingSubs = await stripe.subscriptions.list({
         customer: customer.id,
         status: 'all',
@@ -636,14 +648,20 @@ export async function POST(req: Request) {
     // SCENARIO B: BRAND-NEW OR RENEWED SUBSCRIPTION
     // ==========================================
 
-    const existingIncomplete = await stripe.subscriptions.list({
+    const existingLeftoverSubs = await stripe.subscriptions.list({
       customer: customer.id,
-      status: 'incomplete',
+      status: 'all',
       limit: 20,
     });
 
-    for (const oldSubscription of existingIncomplete.data) {
-      await cancelAndVoidSubscription(oldSubscription);
+    for (const oldSubscription of existingLeftoverSubs.data) {
+      if (
+        oldSubscription.status === 'incomplete' ||
+        oldSubscription.status === 'active' ||
+        oldSubscription.status === 'trialing'
+      ) {
+        await cancelAndVoidSubscription(oldSubscription);
+      }
     }
 
     const subscription = await stripe.subscriptions.create({

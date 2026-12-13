@@ -13,6 +13,7 @@ export async function POST(req: Request) {
       uid,
       subscriptionId: passedSubId,
       cancelAtPeriodEnd = true,
+      immediate = false,
     } = await req.json();
 
     if (!uid) {
@@ -36,6 +37,56 @@ export async function POST(req: Request) {
       );
     }
 
+    const shouldCancelImmediately =
+      Boolean(immediate) || cancelAtPeriodEnd === false;
+
+    if (shouldCancelImmediately) {
+      try {
+        const existingSub = await stripe.subscriptions.retrieve(subscriptionId);
+        const latestInvoice = existingSub.latest_invoice;
+        const invoiceId =
+          typeof latestInvoice === 'string'
+            ? latestInvoice
+            : latestInvoice?.id;
+
+        if (invoiceId) {
+          try {
+            const invoice = await stripe.invoices.retrieve(invoiceId);
+            if (invoice.status === 'open') {
+              await stripe.invoices.voidInvoice(invoiceId);
+            }
+          } catch (invoiceErr) {
+            console.warn('Could not void open invoice during immediate cancel:', invoiceErr);
+          }
+        }
+
+        await stripe.subscriptions.cancel(subscriptionId);
+      } catch (err: any) {
+        if (err?.code !== 'resource_missing') {
+          throw err;
+        }
+      }
+
+      await userRef.set(
+        {
+          planTier: 'Free',
+          maxWorkers: 2,
+          subscriptionId: null,
+          subscriptionStatus: 'active',
+          cancelAtPeriodEnd: false,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      return NextResponse.json({
+        success: true,
+        immediate: true,
+        status: 'canceled',
+        cancelAtPeriodEnd: false,
+      });
+    }
+
     let subscription: Stripe.Subscription;
 
     try {
@@ -50,6 +101,7 @@ export async function POST(req: Request) {
         await userRef.set(
           {
             subscriptionStatus: 'canceled',
+            subscriptionId: null,
             cancelAtPeriodEnd: false,
             updatedAt: FieldValue.serverTimestamp(),
           },
