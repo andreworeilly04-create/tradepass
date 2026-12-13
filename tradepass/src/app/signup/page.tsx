@@ -84,7 +84,10 @@ interface UserProfile {
   companyName?: string;
   email?: string;
   planTier?: string;
-  subscriptionId?: string;
+  maxWorkers?: number;
+  subscriptionStatus?: string;
+  subscriptionId?: string | null;
+  cancelAtPeriodEnd?: boolean;
 }
 
 function isValidIntentClientSecret(secret: unknown): secret is string {
@@ -166,7 +169,7 @@ function SignupFormContent() {
           if (userSnap.exists()) {
             const data = userSnap.data() as UserProfile;
             setProfile(data);
-            setActiveSubscriptionId(data.subscriptionId);
+            setActiveSubscriptionId(data.subscriptionId || undefined);
 
             if (data.companyName) {
               setCompanyName(data.companyName);
@@ -259,14 +262,29 @@ function SignupFormContent() {
             planTier: 'Free',
             maxWorkers: 2,
             subscriptionStatus: 'active',
+            subscriptionId: null,
+            cancelAtPeriodEnd: false,
             updatedAt: serverTimestamp(),
           },
           { merge: true }
         );
 
+        setActiveSubscriptionId(undefined);
+        setProfile((prev) => ({
+          ...(prev || {}),
+          planTier: 'Free',
+          maxWorkers: 2,
+          subscriptionStatus: 'active',
+          subscriptionId: null,
+          cancelAtPeriodEnd: false,
+        }));
+
         router.push('/dashboard');
         return;
       }
+
+      const isCurrentlyOnFree =
+        (profile?.planTier || '').toLowerCase() === 'free';
 
       const res = await fetch('/api/create-subscription', {
         method: 'POST',
@@ -278,7 +296,9 @@ function SignupFormContent() {
           companyName,
           priceId: selectedPriceId,
           uid,
-          subscriptionId: activeSubscriptionId || profile?.subscriptionId,
+          subscriptionId: isCurrentlyOnFree
+            ? undefined
+            : activeSubscriptionId || profile?.subscriptionId || undefined,
         }),
       });
 
@@ -350,7 +370,12 @@ function SignupFormContent() {
 
     if (isLoggedInUser) {
       const currentTierPriceId = getPriceIdForPlanTier(profile?.planTier);
-      if (currentTierPriceId && currentTierPriceId === selectedPriceId) {
+      const hasActiveMatchingTier =
+        currentTierPriceId &&
+        currentTierPriceId === selectedPriceId &&
+        (selectedPriceId === 'free' || profile?.subscriptionStatus === 'active');
+
+      if (hasActiveMatchingTier) {
         setError('');
         setInfoMessage(
           'You are already subscribed to this tier. Select a different plan to switch tiers, or return to your dashboard.'
