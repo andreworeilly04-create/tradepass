@@ -34,6 +34,89 @@ interface NotificationState {
   message: string;
 }
 
+const STANDARD_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_STANDARD_PRICE_ID || '').toLowerCase();
+const PRO_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || '').toLowerCase();
+const ENTERPRISE_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_ENTERPRISE_PRICE_ID || '').toLowerCase();
+
+function resolveTierInfo(planTier?: string) {
+  const raw = (planTier || '').trim();
+  const normalized = raw.toLowerCase();
+
+  if (!raw) {
+    return {
+      isFree: false,
+      isStandard: false,
+      isPro: false,
+      isEnterprise: false,
+      label: 'No Plan Selected',
+      signupQuery: '',
+    };
+  }
+
+  if (normalized === 'free' || normalized.includes('free')) {
+    return {
+      isFree: true,
+      isStandard: false,
+      isPro: false,
+      isEnterprise: false,
+      label: 'Free ($0/mo)',
+      signupQuery: '?tier=free',
+    };
+  }
+
+  if (
+    normalized.includes('enterprise') ||
+    normalized.includes('multi') ||
+    (ENTERPRISE_PRICE_ID && normalized === ENTERPRISE_PRICE_ID)
+  ) {
+    return {
+      isFree: false,
+      isStandard: false,
+      isPro: false,
+      isEnterprise: true,
+      label: 'Multi-Crew Enterprise ($149/mo)',
+      signupQuery: '?tier=enterprise',
+    };
+  }
+
+  if (
+    normalized.includes('standard') ||
+    (STANDARD_PRICE_ID && normalized === STANDARD_PRICE_ID)
+  ) {
+    return {
+      isFree: false,
+      isStandard: true,
+      isPro: false,
+      isEnterprise: false,
+      label: 'Standard Crew ($49/mo)',
+      signupQuery: '?tier=standard',
+    };
+  }
+
+  if (
+    normalized.includes('pro') ||
+    (PRO_PRICE_ID && normalized === PRO_PRICE_ID)
+  ) {
+    return {
+      isFree: false,
+      isStandard: false,
+      isPro: true,
+      isEnterprise: false,
+      label: 'Crew Pro ($79/mo)',
+      signupQuery: '?tier=pro',
+    };
+  }
+
+  return {
+    isFree: false,
+    isStandard: false,
+    isPro: false,
+    isEnterprise: false,
+    label: raw,
+    signupQuery: '',
+  };
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
@@ -81,7 +164,6 @@ export default function SettingsPage() {
     try {
       setSavingCompany(true);
 
-      // Routed securely through backend API to bypass client permission errors
       const response = await fetch('/api/update-company', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -147,20 +229,11 @@ export default function SettingsPage() {
     }
   };
 
-  const rawTier = (profile?.planTier || '').toLowerCase();
-  const isFreeTier = rawTier === 'free' || rawTier.includes('free');
-  const isEnterpriseTier = rawTier.includes('enterprise') || rawTier.includes('multi-crew');
-  const isStandardTier = rawTier.includes('standard') && !isEnterpriseTier;
+  const tierInfo = resolveTierInfo(profile?.planTier);
+  const isFreeTier = tierInfo.isFree;
+  const isEnterpriseTier = tierInfo.isEnterprise;
 
-  const currentPlan = isFreeTier
-    ? 'Free ($0/mo)'
-    : isEnterpriseTier
-    ? 'Multi-Crew Enterprise ($149/mo)'
-    : isStandardTier
-    ? 'Standard Crew ($49/mo)'
-    : 'Crew Pro ($79/mo)';
-
-  const subscriptionStatus = profile?.subscriptionStatus || (isFreeTier ? 'active' : 'active');
+  const subscriptionStatus = profile?.subscriptionStatus || (isFreeTier ? 'active' : 'incomplete');
   const cancelAtPeriodEnd = profile?.cancelAtPeriodEnd || false;
 
   const isPaymentPending = !isFreeTier && (subscriptionStatus === 'past_due' || subscriptionStatus === 'incomplete');
@@ -252,18 +325,18 @@ export default function SettingsPage() {
               </span>
 
               <h2 className="text-xl font-bold text-white">
-                {isExpired ? 'No Active Plan' : currentPlan}
+                {isExpired ? 'No Active Plan' : tierInfo.label}
               </h2>
               <p className="text-sm text-slate-400 mt-1">
                 {isExpired
                   ? 'Your subscription is inactive. Select a plan to activate or renew access.'
                   : isPaymentPending
-                  ? 'Your previous checkout was not completed. Continue checkout or choose a plan tier to finish.'
+                  ? `Checkout for ${tierInfo.label} was started but not completed. Finish checkout or switch plans.`
                   : cancelAtPeriodEnd
                   ? 'Your subscription will not auto-renew at the end of the current billing cycle.'
                   : isFreeTier
                   ? `No credit card required. Covers up to ${profile?.maxWorkers || 2} active workers.`
-                  : `Covers up to ${profile?.maxWorkers === 999 ? 'Unlimited' : profile?.maxWorkers || 10} active workers.`}
+                  : `Covers up to ${isEnterpriseTier ? 'Unlimited' : profile?.maxWorkers || 10} active workers.`}
               </p>
             </div>
 
@@ -289,7 +362,7 @@ export default function SettingsPage() {
                   </button>
                 ) : (
                   <button
-                    onClick={() => router.push('/signup')}
+                    onClick={() => router.push(`/signup${tierInfo.signupQuery}`)}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 cursor-pointer"
                   >
                     {isPaymentPending ? 'Complete Checkout' : 'Renew Plan'}
