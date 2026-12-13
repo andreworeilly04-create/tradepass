@@ -242,6 +242,7 @@ function SignupFormContent() {
             body: JSON.stringify({
               subscriptionId: existingSubId,
               uid,
+              immediate: true,
             }),
           });
 
@@ -687,11 +688,20 @@ function SignupFormContent() {
             </p>
 
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 mb-6 text-xs text-slate-400 leading-relaxed">
-              {selectedTierObj.isFree
-                ? 'Switching to the Free tier limits your roster to 2 worker profiles and locks Compliance Digest PDFs.'
-                : isUpgrade
-                  ? 'Upgrading unlocks higher worker limits and features immediately. A prorated invoice may be charged to your saved payment method.'
-                  : 'Your plan tier and worker allowance will update immediately, and your new monthly rate will apply on your next billing cycle.'}
+              {selectedTierObj.isFree ? (
+                <>
+                  Switching to the{' '}
+                  <span className="font-semibold text-white">Free</span> tier
+                  cancels your current paid subscription immediately, limits your
+                  roster to 2 worker profiles, and locks Compliance Digest PDFs.
+                  If you go back to a paid tier later, a new subscription will
+                  start and you will be charged again.
+                </>
+              ) : isUpgrade ? (
+                'Upgrading unlocks higher worker limits and features immediately. A prorated invoice may be charged to your saved payment method.'
+              ) : (
+                'Your plan tier and worker allowance will update immediately, and your new monthly rate will apply on your next billing cycle.'
+              )}
             </div>
 
             <div className="flex space-x-3">
