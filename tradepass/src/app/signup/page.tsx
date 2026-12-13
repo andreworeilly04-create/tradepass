@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements } from '@stripe/react-stripe-js';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import {
   Check,
@@ -26,7 +26,21 @@ const stripePromise = stripePublishableKey
 
 const TIERS = [
   {
+    id: 'free',
+    isFree: true,
+    name: 'Free',
+    price: '$0',
+    workers: 'Up to 2 workers',
+    features: [
+      'Up to 2 Worker Profiles',
+      'Automated 30, 15, 7 & 1-Day Email Alerts',
+      'Internal Credential & Roster Tracking',
+      'Shareable GC Public Passport Link',
+    ],
+  },
+  {
     id: process.env.NEXT_PUBLIC_STRIPE_STANDARD_PRICE_ID || '',
+    isFree: false,
     name: 'Standard Crew',
     price: '$49',
     workers: 'Up to 10 workers',
@@ -39,6 +53,7 @@ const TIERS = [
   },
   {
     id: process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || '',
+    isFree: false,
     name: 'Crew Pro',
     price: '$79',
     workers: 'Up to 25 workers',
@@ -52,6 +67,7 @@ const TIERS = [
   },
   {
     id: process.env.NEXT_PUBLIC_STRIPE_ENTERPRISE_PRICE_ID || '',
+    isFree: false,
     name: 'Multi-Crew Enterprise',
     price: '$149',
     workers: 'Unlimited workers',
@@ -82,19 +98,23 @@ function getPriceIdForPlanTier(planTier?: string): string | null {
   if (!planTier) return null;
   const normalized = planTier.toLowerCase();
 
+  if (normalized === 'free' || normalized.includes('free')) {
+    return 'free';
+  }
+
   if (
     (normalized.includes('enterprise') || normalized.includes('multi')) &&
-    TIERS[2].id
+    TIERS[3].id
   ) {
+    return TIERS[3].id;
+  }
+
+  if (normalized.includes('pro') && TIERS[2].id) {
     return TIERS[2].id;
   }
 
-  if (normalized.includes('pro') && TIERS[1].id) {
+  if (normalized.includes('standard') && TIERS[1].id) {
     return TIERS[1].id;
-  }
-
-  if (normalized.includes('standard') && TIERS[0].id) {
-    return TIERS[0].id;
   }
 
   return null;
@@ -106,9 +126,11 @@ function SignupFormContent() {
   const tierParam = searchParams.get('tier');
 
   const getInitialPriceId = () => {
-    if (tierParam === 'pro' && TIERS[1].id) return TIERS[1].id;
-    if (tierParam === 'enterprise' && TIERS[2].id) return TIERS[2].id;
-    return TIERS[0].id;
+    if (tierParam === 'free') return 'free';
+    if (tierParam === 'standard' && TIERS[1].id) return TIERS[1].id;
+    if (tierParam === 'pro' && TIERS[2].id) return TIERS[2].id;
+    if (tierParam === 'enterprise' && TIERS[3].id) return TIERS[3].id;
+    return 'free';
   };
 
   const [companyName, setCompanyName] = useState('');
@@ -204,6 +226,48 @@ function SignupFormContent() {
 
       setUserId(uid);
 
+      // Free tier activation without Stripe checkout
+      if (selectedPriceId === 'free') {
+        const existingSubId = activeSubscriptionId || profile?.subscriptionId;
+
+        if (existingSubId) {
+          const cancelRes = await fetch('/api/cancel-subscription', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              subscriptionId: existingSubId,
+              uid,
+            }),
+          });
+
+          if (!cancelRes.ok) {
+            const cancelData = await cancelRes.json().catch(() => ({}));
+            throw new Error(
+              cancelData.error ||
+                'Unable to cancel active paid subscription before switching to Free.'
+            );
+          }
+        }
+
+        await setDoc(
+          doc(db, 'users', uid),
+          {
+            email: email.trim().toLowerCase(),
+            companyName: companyName.trim(),
+            planTier: 'Free',
+            maxWorkers: 2,
+            subscriptionStatus: 'active',
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        router.push('/dashboard');
+        return;
+      }
+
       const res = await fetch('/api/create-subscription', {
         method: 'POST',
         headers: {
@@ -262,7 +326,7 @@ function SignupFormContent() {
   const handleStartCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!stripePromise) {
+    if (selectedPriceId !== 'free' && !stripePromise) {
       setError('Stripe publishable key is not configured.');
       return;
     }
@@ -324,7 +388,9 @@ function SignupFormContent() {
     selectedTierIndex > currentTierIndex;
 
   const getMaxWorkersForTier = (name?: string) => {
-    if (!name) return 10;
+    if (!name) return 2;
+
+    if (name.toLowerCase().includes('free')) return 2;
 
     if (name.toLowerCase().includes('pro')) return 25;
 
@@ -337,6 +403,8 @@ function SignupFormContent() {
 
     return 10;
   };
+
+  const isFreeSelected = selectedPriceId === 'free';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-12 px-6">
@@ -363,7 +431,7 @@ function SignupFormContent() {
               <p className="text-sm text-slate-400">
                 {isLoggedInUser
                   ? 'Select your new plan tier below. Card re-verification is only required if a balance is due.'
-                  : 'Choose your crew tier and create your TradePass account.'}
+                  : 'Start free with up to 2 workers or pick a crew plan below.'}
               </p>
             </div>
 
@@ -446,7 +514,7 @@ function SignupFormContent() {
 
               <div className="space-y-3 pt-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Select Subscription Tier
+                  Select Plan Tier
                 </label>
 
                 {TIERS.map((tier) => {
@@ -514,8 +582,10 @@ function SignupFormContent() {
                 {loading
                   ? 'Processing...'
                   : isLoggedInUser
-                    ? 'Update Subscription Tier'
-                    : 'Continue to Payment'}
+                    ? 'Update Plan Tier'
+                    : isFreeSelected
+                      ? 'Create Free Account'
+                      : 'Continue to Payment'}
               </button>
             </form>
           </>
@@ -574,7 +644,7 @@ function SignupFormContent() {
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed mb-4">
-              Are you sure you want to change your subscription
+              Are you sure you want to change your plan
               {currentTierObj ? (
                 <>
                   {' '}
@@ -592,9 +662,11 @@ function SignupFormContent() {
             </p>
 
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 mb-6 text-xs text-slate-400 leading-relaxed">
-              {isUpgrade
-                ? 'Upgrading unlocks higher worker limits and features immediately. A prorated invoice may be charged to your saved payment method.'
-                : 'Your plan tier and worker allowance will update immediately, and your new monthly rate will apply on your next billing cycle.'}
+              {selectedTierObj.isFree
+                ? 'Switching to the Free tier limits your roster to 2 worker profiles and locks Compliance Digest PDFs.'
+                : isUpgrade
+                  ? 'Upgrading unlocks higher worker limits and features immediately. A prorated invoice may be charged to your saved payment method.'
+                  : 'Your plan tier and worker allowance will update immediately, and your new monthly rate will apply on your next billing cycle.'}
             </div>
 
             <div className="flex space-x-3">

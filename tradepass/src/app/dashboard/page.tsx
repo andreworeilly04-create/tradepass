@@ -564,16 +564,21 @@ export default function DashboardPage() {
     profile?.companyName || (!isForeman ? user?.displayName : null) || 'My Company';
 
   const rawTier = (profile?.planTier || '').toLowerCase();
+  const isFreeTier = rawTier === 'free' || rawTier.includes('free');
   const isEnterpriseTier = rawTier.includes('enterprise') || rawTier.includes('multi-crew');
   const isStandardTier = rawTier.includes('standard') && !isEnterpriseTier;
+  const isDigestLocked = isFreeTier || isStandardTier;
 
-  const planTierDisplay = isEnterpriseTier
+  const planTierDisplay = isFreeTier
+    ? 'Free Plan'
+    : isEnterpriseTier
     ? 'Multi-Crew Enterprise'
     : isStandardTier
     ? 'Standard Crew'
     : 'Crew Pro';
 
   const getMaxWorkersLimit = () => {
+    if (isFreeTier) return 2;
     if (isEnterpriseTier) return 999;
     if (rawTier.includes('pro')) return 25;
     return 10;
@@ -595,6 +600,7 @@ export default function DashboardPage() {
   }
 
   const isSubscriptionActive =
+    isFreeTier ||
     subscriptionStatus === 'active' ||
     subscriptionStatus === 'trialing';
 
@@ -659,7 +665,7 @@ export default function DashboardPage() {
   };
 
   const handleDownloadDigest = async () => {
-    if (isStandardTier || generatingDigest) return;
+    if (isDigestLocked || generatingDigest) return;
 
     try {
       setGeneratingDigest(true);
@@ -1193,7 +1199,7 @@ export default function DashboardPage() {
           </div>
           <h1 className="text-2xl font-extrabold text-white mb-2">Subscription Required</h1>
           <p className="text-sm text-slate-400 mb-6 leading-relaxed">
-            Your TradePass account requires an active subscription to access job-site safety tracking, worker profiles, and compliance features. Please complete your checkout to activate your account.
+            Your TradePass account requires an active plan to access job-site safety tracking, worker profiles, and compliance features. Choose the Free plan or a paid crew tier to continue.
           </p>
           <div className="space-y-3">
             {canSwitchToForeman && (
@@ -1209,7 +1215,7 @@ export default function DashboardPage() {
               onClick={() => router.push('/signup')}
               className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-blue-600/20 cursor-pointer"
             >
-              Choose Plan &amp; Complete Checkout
+              Choose Plan &amp; Activate
             </button>
             <button
               onClick={handleSignOut}
@@ -1323,7 +1329,7 @@ export default function DashboardPage() {
                 onClick={() => router.push('/signup')}
                 className="text-xs text-slate-400 hover:text-white underline transition ml-1 cursor-pointer whitespace-nowrap"
               >
-                Change Tier
+                {isFreeTier ? 'Upgrade Plan' : 'Change Tier'}
               </button>
             )}
           </div>
@@ -1334,6 +1340,9 @@ export default function DashboardPage() {
           <div>
             <h3 className="text-base font-bold text-white flex flex-wrap items-center gap-2">
               <span>Shareable GC Public Passport Link</span>
+              {isFreeTier && (
+                <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-normal whitespace-nowrap">Free: GC Link Included</span>
+              )}
               {isStandardTier && (
                 <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-normal whitespace-nowrap">Standard: GC Link Included</span>
               )}
@@ -1342,14 +1351,14 @@ export default function DashboardPage() {
               )}
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              {isStandardTier
+              {isDigestLocked
                 ? 'Share your live clearance link via text or email with General Contractors. Upgrade to Crew Pro ($79/mo) or Enterprise to unlock itemized compliance digest reports.'
                 : 'Share your live clearance link via text or email, or export itemized compliance digest reports for General Contractors.'}
             </p>
           </div>
 
           <div className="flex items-center space-y-2 sm:space-y-0 sm:space-x-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
-            {isStandardTier ? (
+            {isDigestLocked ? (
               !isForeman && (
                 <button
                   type="button"
@@ -1467,7 +1476,12 @@ export default function DashboardPage() {
           <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-400 text-sm">
             <div className="flex items-center space-x-3">
               <ShieldAlert className="w-5 h-5 flex-shrink-0" />
-              <span>{planTierDisplay} limit reached ({totalActive}/{maxWorkers} worker profiles). Upgrade to Multi-Crew Enterprise for Unlimited Workers &amp; Staff.</span>
+              <span>
+                {planTierDisplay} limit reached ({totalActive}/{maxWorkers} worker profiles).{' '}
+                {isFreeTier
+                  ? 'Upgrade to Standard Crew ($49/mo) for up to 10 workers, or Crew Pro for up to 25.'
+                  : 'Upgrade your plan to add more crew members.'}
+              </span>
             </div>
             <button
               onClick={() => router.push('/signup')}
