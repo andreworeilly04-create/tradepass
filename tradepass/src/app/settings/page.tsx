@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  Building, 
-  Mail, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Save, 
+import {
+  Building,
+  Mail,
+  CheckCircle2,
+  AlertTriangle,
+  Save,
   ArrowLeft,
   RefreshCw,
   XCircle,
@@ -43,7 +43,7 @@ export default function SettingsPage() {
   const [savingCompany, setSavingCompany] = useState(false);
   const [companySaveSuccess, setCompanySaveSuccess] = useState(false);
   const [updatingSubscription, setUpdatingSubscription] = useState(false);
-  
+
   const [notification, setNotification] = useState<NotificationState | null>(null);
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function SettingsPage() {
 
     try {
       setSavingCompany(true);
-      
+
       // Routed securely through backend API to bypass client permission errors
       const response = await fetch('/api/update-company', {
         method: 'POST',
@@ -117,7 +117,7 @@ export default function SettingsPage() {
       }
 
       const endpoint = targetAction === 'cancel' ? '/api/cancel-subscription' : '/api/resume-subscription';
-      
+
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -133,9 +133,9 @@ export default function SettingsPage() {
       }
 
       showNotification(
-        'success', 
-        targetAction === 'cancel' 
-          ? 'Subscription updated to cancel at the end of your billing cycle.' 
+        'success',
+        targetAction === 'cancel'
+          ? 'Subscription updated to cancel at the end of your billing cycle.'
           : 'Subscription successfully resumed and set to auto-renew.'
       );
 
@@ -148,20 +148,23 @@ export default function SettingsPage() {
   };
 
   const rawTier = (profile?.planTier || '').toLowerCase();
+  const isFreeTier = rawTier === 'free' || rawTier.includes('free');
   const isEnterpriseTier = rawTier.includes('enterprise') || rawTier.includes('multi-crew');
   const isStandardTier = rawTier.includes('standard') && !isEnterpriseTier;
 
-  const currentPlan = isEnterpriseTier 
-    ? 'Multi-Crew Enterprise ($149/mo)' 
-    : isStandardTier 
-    ? 'Standard Crew ($49/mo)' 
+  const currentPlan = isFreeTier
+    ? 'Free ($0/mo)'
+    : isEnterpriseTier
+    ? 'Multi-Crew Enterprise ($149/mo)'
+    : isStandardTier
+    ? 'Standard Crew ($49/mo)'
     : 'Crew Pro ($79/mo)';
 
-  const subscriptionStatus = profile?.subscriptionStatus || 'active';
+  const subscriptionStatus = profile?.subscriptionStatus || (isFreeTier ? 'active' : 'active');
   const cancelAtPeriodEnd = profile?.cancelAtPeriodEnd || false;
 
-  const isPaymentPending = subscriptionStatus === 'past_due' || subscriptionStatus === 'incomplete';
-  const isExpired = subscriptionStatus === 'expired' || subscriptionStatus === 'canceled';
+  const isPaymentPending = !isFreeTier && (subscriptionStatus === 'past_due' || subscriptionStatus === 'incomplete');
+  const isExpired = !isFreeTier && (subscriptionStatus === 'expired' || subscriptionStatus === 'canceled');
 
   if (loading) {
     return (
@@ -174,10 +177,10 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
       <main className="max-w-4xl mx-auto px-6 py-8 w-full flex-grow">
-        
+
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <button 
+            <button
               onClick={() => router.push('/dashboard')}
               className="text-xs text-slate-400 hover:text-white flex items-center space-x-1.5 transition mb-2 cursor-pointer"
             >
@@ -190,10 +193,10 @@ export default function SettingsPage() {
         </div>
 
         {notification && (
-          <div 
+          <div
             className={`mb-6 p-4 rounded-2xl border flex items-center justify-between shadow-xl text-sm transition ${
-              notification.type === 'error' 
-                ? 'bg-rose-950/60 border-rose-800 text-rose-300' 
+              notification.type === 'error'
+                ? 'bg-rose-950/60 border-rose-800 text-rose-300'
                 : 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
             }`}
           >
@@ -205,7 +208,7 @@ export default function SettingsPage() {
               )}
               <span>{notification.message}</span>
             </div>
-            <button 
+            <button
               onClick={() => setNotification(null)}
               className="text-slate-400 hover:text-white transition p-1 cursor-pointer"
             >
@@ -217,7 +220,7 @@ export default function SettingsPage() {
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
             <div>
-              <span 
+              <span
                 className={`inline-flex items-center space-x-1.5 border text-xs px-3 py-1 rounded-full font-semibold mb-3 ${
                   isExpired
                     ? 'bg-rose-950/80 text-rose-400 border-rose-800/60'
@@ -236,12 +239,14 @@ export default function SettingsPage() {
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 )}
                 <span>
-                  {isExpired 
-                    ? 'Subscription Inactive' 
+                  {isExpired
+                    ? 'Subscription Inactive'
                     : isPaymentPending
                     ? 'Checkout / Payment Pending'
-                    : cancelAtPeriodEnd 
-                    ? 'Subscription Canceling (Active until end of period)' 
+                    : cancelAtPeriodEnd
+                    ? 'Subscription Canceling (Active until end of period)'
+                    : isFreeTier
+                    ? 'Active Free Plan'
                     : 'Active Subscription'}
                 </span>
               </span>
@@ -250,49 +255,53 @@ export default function SettingsPage() {
                 {isExpired ? 'No Active Plan' : currentPlan}
               </h2>
               <p className="text-sm text-slate-400 mt-1">
-                {isExpired 
-                  ? 'Your subscription is inactive. Select a plan to activate or renew access.' 
+                {isExpired
+                  ? 'Your subscription is inactive. Select a plan to activate or renew access.'
                   : isPaymentPending
                   ? 'Your previous checkout was not completed. Continue checkout or choose a plan tier to finish.'
                   : cancelAtPeriodEnd
                   ? 'Your subscription will not auto-renew at the end of the current billing cycle.'
+                  : isFreeTier
+                  ? `No credit card required. Covers up to ${profile?.maxWorkers || 2} active workers.`
                   : `Covers up to ${profile?.maxWorkers === 999 ? 'Unlimited' : profile?.maxWorkers || 10} active workers.`}
               </p>
             </div>
 
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-              {cancelAtPeriodEnd && !isExpired ? (
-                <button
-                  onClick={() => handleToggleSubscription('resume')}
-                  disabled={updatingSubscription}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${updatingSubscription ? 'animate-spin' : ''}`} />
-                  <span>{updatingSubscription ? 'Resuming...' : 'Resume Subscription'}</span>
-                </button>
-              ) : !isExpired && !isPaymentPending ? (
-                <button
-                  onClick={() => handleToggleSubscription('cancel')}
-                  disabled={updatingSubscription}
-                  className="bg-slate-800 hover:bg-rose-950/50 hover:text-rose-400 border border-slate-700 hover:border-rose-800/80 text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  <XCircle className="w-3.5 h-3.5 text-rose-400" />
-                  <span>{updatingSubscription ? 'Canceling...' : 'Cancel Subscription'}</span>
-                </button>
-              ) : (
-                <button 
-                  onClick={() => router.push('/signup')}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 cursor-pointer"
-                >
-                  {isPaymentPending ? 'Complete Checkout' : 'Renew Plan'}
-                </button>
+              {!isFreeTier && (
+                cancelAtPeriodEnd && !isExpired ? (
+                  <button
+                    onClick={() => handleToggleSubscription('resume')}
+                    disabled={updatingSubscription}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${updatingSubscription ? 'animate-spin' : ''}`} />
+                    <span>{updatingSubscription ? 'Resuming...' : 'Resume Subscription'}</span>
+                  </button>
+                ) : !isExpired && !isPaymentPending ? (
+                  <button
+                    onClick={() => handleToggleSubscription('cancel')}
+                    disabled={updatingSubscription}
+                    className="bg-slate-800 hover:bg-rose-950/50 hover:text-rose-400 border border-slate-700 hover:border-rose-800/80 text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5 text-rose-400" />
+                    <span>{updatingSubscription ? 'Canceling...' : 'Cancel Subscription'}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => router.push('/signup')}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 cursor-pointer"
+                  >
+                    {isPaymentPending ? 'Complete Checkout' : 'Renew Plan'}
+                  </button>
+                )
               )}
 
-              <button 
+              <button
                 onClick={() => router.push('/signup')}
                 className="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg shadow-blue-600/20 cursor-pointer"
               >
-                Change Tier
+                {isFreeTier ? 'Upgrade Plan' : 'Change Tier'}
               </button>
             </div>
           </div>
@@ -319,8 +328,8 @@ export default function SettingsPage() {
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                 Registered Company / Business Name
               </label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 required
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
@@ -339,7 +348,7 @@ export default function SettingsPage() {
                 <span className="text-xs text-slate-500">Appears on public clearance links and export reports.</span>
               )}
 
-              <button 
+              <button
                 type="submit"
                 disabled={savingCompany}
                 className="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-blue-600/20 disabled:opacity-50 cursor-pointer"
