@@ -456,7 +456,6 @@ export default function DashboardPage() {
   const [showForemanModal, setShowForemanModal] = useState(false);
   const [showBrandingModal, setShowBrandingModal] = useState(false);
 
-  // Worker Deletion, Details & Edit Modals
   const [workerToDelete, setWorkerToDelete] = useState<Worker | null>(null);
   const [deletingWorker, setDeletingWorker] = useState(false);
   const [workerDetailsModal, setWorkerDetailsModal] = useState<Worker | null>(null);
@@ -465,7 +464,6 @@ export default function DashboardPage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [generatingDigest, setGeneratingDigest] = useState(false);
 
-  // Add Worker Form State
   const [workerName, setWorkerName] = useState('');
   const [workerRole, setWorkerRole] = useState('');
   const [workerTrade, setWorkerTrade] = useState('General');
@@ -476,7 +474,6 @@ export default function DashboardPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Edit Worker Form State
   const [editWorkerName, setEditWorkerName] = useState('');
   const [editWorkerRole, setEditWorkerRole] = useState('');
   const [editWorkerTrade, setEditWorkerTrade] = useState('General');
@@ -865,7 +862,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Add Modal Certificate Handlers
   const updateAddCertificateField = (
     index: number,
     updates: Partial<WorkerCertificate>
@@ -928,7 +924,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Edit Modal Certificate Handlers
   const updateEditCertificateField = (
     index: number,
     updates: Partial<WorkerCertificate>
@@ -1436,7 +1431,7 @@ export default function DashboardPage() {
               {totalActive} <span className="text-lg text-slate-500 font-normal">/ {isEnterpriseTier ? '∞' : maxWorkers}</span>
             </div>
             <span className="text-xs text-slate-500 mt-1 block">
-              {isEnterpriseTier ? 'Priority 30, 15, 7, & 1-Day Urgent Alerts' : isStandardTier ? 'Automated 30 & 15-Day Alerts' : 'Automated 30, 15, 7 Day Alerts'}
+              Automated 30, 15, 7 &amp; 1-Day Alerts
             </span>
           </article>
 

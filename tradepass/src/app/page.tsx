@@ -612,7 +612,7 @@ export default function HomePage() {
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Automated 30 & 15-Day Email Alerts</span>
+                  <span>Automated 30, 15, 7 & 1-Day Email Alerts</span>
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
@@ -651,7 +651,7 @@ export default function HomePage() {
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Automated 30, 15, & 7-day Email Alerts</span>
+                  <span>Automated 30, 15, 7 & 1-Day Email Alerts</span>
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
@@ -687,11 +687,11 @@ export default function HomePage() {
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Priority 30, 15, 7, & 1-Day Urgent Alerts</span>
+                  <span>Automated 30, 15, 7 & 1-Day Email Alerts</span>
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Foreman Accounts (Compliance View & Alerts)</span>
+                  <span>Foreman Accounts (Foreman View & Alerts)</span>
                 </li>
                 <li className="flex items-start space-x-3">
                   <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />

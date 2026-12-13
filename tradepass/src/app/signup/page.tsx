@@ -32,7 +32,7 @@ const TIERS = [
     workers: 'Up to 10 workers',
     features: [
       'Up to 10 Worker Profiles',
-      'Automated 30 & 15-Day Email Alerts',
+      'Automated 30, 15, 7 & 1-Day Email Alerts',
       'Internal Credential & Roster Tracking',
       'Shareable GC Public Passport Link',
     ],
@@ -45,7 +45,7 @@ const TIERS = [
     popular: true,
     features: [
       'Up to 25 Workers',
-      'Automated 30, 15 & 7-day Email Alerts',
+      'Automated 30, 15, 7 & 1-Day Email Alerts',
       'Shareable GC Public Passport Link',
       'Itemized Compliance Digest Reports',
     ],
@@ -57,8 +57,8 @@ const TIERS = [
     workers: 'Unlimited workers',
     features: [
       'Unlimited Workers & Staff',
-      'Priority 30, 15, 7, & 1-Day Urgent Alerts',
-      'Multiple Foreman Accounts',
+      'Automated 30, 15, 7 & 1-Day Email Alerts',
+      'Foreman Accounts (Foreman View & Alerts)',
       'Custom Company Branding on Passports',
     ],
   },
@@ -284,7 +284,6 @@ function SignupFormContent() {
       return;
     }
 
-    // For logged-in users changing tiers, confirm first
     if (isLoggedInUser) {
       const currentTierPriceId = getPriceIdForPlanTier(profile?.planTier);
       if (currentTierPriceId && currentTierPriceId === selectedPriceId) {
