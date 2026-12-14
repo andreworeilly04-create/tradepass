@@ -147,14 +147,12 @@ export default function Header() {
             {isHomePage ? (
               <>
                 <a href="#how-it-works" className="hover:text-white transition">How It Works</a>
-                <a href="#interactive-demo" className="hover:text-white transition">Interactive Demo</a>
                 <a href="#pricing" className="hover:text-white transition">Pricing</a>
                 <a href="#contact" className="hover:text-white transition">Contact</a>
               </>
             ) : (
               <>
                 <Link href="/#how-it-works" className="hover:text-white transition">How It Works</Link>
-                <Link href="/#interactive-demo" className="hover:text-white transition">Interactive Demo</Link>
                 <Link href="/#pricing" className="hover:text-white transition">Pricing</Link>
                 <Link href="/#contact" className="hover:text-white transition">Contact</Link>
               </>
@@ -308,14 +306,7 @@ export default function Header() {
                       >
                         How It Works
                       </a>
-                      <a 
-                        href="#interactive-demo" 
-                        onClick={() => setMobileMenuOpen(false)}
-                        tabIndex={mobileMenuOpen ? 0 : -1}
-                        className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
-                      >
-                        Interactive Demo
-                      </a>
+                     
                       <a 
                         href="#pricing" 
                         onClick={() => setMobileMenuOpen(false)}
@@ -343,14 +334,7 @@ export default function Header() {
                       >
                         How It Works
                       </Link>
-                      <Link 
-                        href="/#interactive-demo" 
-                        onClick={() => setMobileMenuOpen(false)}
-                        tabIndex={mobileMenuOpen ? 0 : -1}
-                        className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
-                      >
-                        Interactive Demo
-                      </Link>
+                      
                       <Link 
                         href="/#pricing" 
                         onClick={() => setMobileMenuOpen(false)}
