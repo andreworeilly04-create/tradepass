@@ -187,19 +187,19 @@ export default function HomePage() {
               </div>
               <ul className="mt-6 sm:mt-8 space-y-3.5 text-sm text-slate-300">
                 <li className="flex items-start space-x-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <span>Up to 2 Worker Profiles</span>
                 </li>
                 <li className="flex items-start space-x-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <span>Automated 30, 15, 7 &amp; 1-Day Email Alerts</span>
                 </li>
                 <li className="flex items-start space-x-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <span>Internal Credential &amp; Roster Tracking</span>
                 </li>
                 <li className="flex items-start space-x-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <span>Shareable GC Public Passport Link</span>
                 </li>
               </ul>
