@@ -11,7 +11,7 @@ import {
   ArrowLeft,
   RefreshCw,
   XCircle,
-  X
+  X,
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -34,9 +34,15 @@ interface NotificationState {
   message: string;
 }
 
-const STANDARD_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_STANDARD_PRICE_ID || '').toLowerCase();
-const PRO_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || '').toLowerCase();
-const ENTERPRISE_PRICE_ID = (process.env.NEXT_PUBLIC_STRIPE_ENTERPRISE_PRICE_ID || '').toLowerCase();
+const STANDARD_PRICE_ID = (
+  process.env.NEXT_PUBLIC_STRIPE_STANDARD_PRICE_ID || ''
+).toLowerCase();
+const PRO_PRICE_ID = (
+  process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || ''
+).toLowerCase();
+const ENTERPRISE_PRICE_ID = (
+  process.env.NEXT_PUBLIC_STRIPE_ENTERPRISE_PRICE_ID || ''
+).toLowerCase();
 
 function resolveTierInfo(planTier?: string) {
   const raw = (planTier || '').trim();
@@ -127,7 +133,9 @@ export default function SettingsPage() {
   const [companySaveSuccess, setCompanySaveSuccess] = useState(false);
   const [updatingSubscription, setUpdatingSubscription] = useState(false);
 
-  const [notification, setNotification] = useState<NotificationState | null>(null);
+  const [notification, setNotification] = useState<NotificationState | null>(
+    null
+  );
 
   useEffect(() => {
     if (!loading && !user) {
@@ -169,11 +177,23 @@ export default function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           uid: user.uid,
-          companyName: companyName.trim()
+          companyName: companyName.trim(),
         }),
       });
 
-      const data = await response.json();
+      const rawText = await response.text();
+      let data: { error?: string; companyName?: string } = {};
+
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(
+            `Server returned an unexpected response (HTTP ${response.status}).`
+          );
+        }
+      }
+
       if (!response.ok) {
         throw new Error(data.error || 'Failed to update company name');
       }
@@ -181,14 +201,19 @@ export default function SettingsPage() {
       setCompanySaveSuccess(true);
       setTimeout(() => setCompanySaveSuccess(false), 3000);
     } catch (err: any) {
-      console.error("Error saving company name:", err);
-      showNotification('error', err.message || 'Failed to update company name. Please try again.');
+      console.error('Error saving company name:', err);
+      showNotification(
+        'error',
+        err.message || 'Failed to update company name. Please try again.'
+      );
     } finally {
       setSavingCompany(false);
     }
   };
 
-  const handleToggleSubscription = async (targetAction: 'cancel' | 'resume') => {
+  const handleToggleSubscription = async (
+    targetAction: 'cancel' | 'resume'
+  ) => {
     if (!user) return;
 
     try {
@@ -198,7 +223,10 @@ export default function SettingsPage() {
         throw new Error('No active subscription ID found on your profile.');
       }
 
-      const endpoint = targetAction === 'cancel' ? '/api/cancel-subscription' : '/api/resume-subscription';
+      const endpoint =
+        targetAction === 'cancel'
+          ? '/api/cancel-subscription'
+          : '/api/resume-subscription';
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -220,10 +248,13 @@ export default function SettingsPage() {
           ? 'Subscription updated to cancel at the end of your billing cycle.'
           : 'Subscription successfully resumed and set to auto-renew.'
       );
-
     } catch (err: any) {
       console.error(`Error trying to ${targetAction} subscription:`, err);
-      showNotification('error', err.message || `Could not ${targetAction} subscription. Please try again.`);
+      showNotification(
+        'error',
+        err.message ||
+          `Could not ${targetAction} subscription. Please try again.`
+      );
     } finally {
       setUpdatingSubscription(false);
     }
@@ -233,11 +264,16 @@ export default function SettingsPage() {
   const isFreeTier = tierInfo.isFree;
   const isEnterpriseTier = tierInfo.isEnterprise;
 
-  const subscriptionStatus = profile?.subscriptionStatus || (isFreeTier ? 'active' : 'incomplete');
+  const subscriptionStatus =
+    profile?.subscriptionStatus || (isFreeTier ? 'active' : 'incomplete');
   const cancelAtPeriodEnd = profile?.cancelAtPeriodEnd || false;
 
-  const isPaymentPending = !isFreeTier && (subscriptionStatus === 'past_due' || subscriptionStatus === 'incomplete');
-  const isExpired = !isFreeTier && (subscriptionStatus === 'expired' || subscriptionStatus === 'canceled');
+  const isPaymentPending =
+    !isFreeTier &&
+    (subscriptionStatus === 'past_due' || subscriptionStatus === 'incomplete');
+  const isExpired =
+    !isFreeTier &&
+    (subscriptionStatus === 'expired' || subscriptionStatus === 'canceled');
 
   if (loading) {
     return (
@@ -250,7 +286,6 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
       <main className="max-w-4xl mx-auto px-6 py-8 w-full flex-grow">
-
         <div className="mb-6 flex items-center justify-between">
           <div>
             <button
@@ -260,8 +295,13 @@ export default function SettingsPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Command Center</span>
             </button>
-            <h1 className="text-2xl font-extrabold text-white tracking-tight">Account & Subscription Settings</h1>
-            <p className="text-sm text-slate-400 mt-0.5">Manage your company profile, billing subscription, and tier features.</p>
+            <h1 className="text-2xl font-extrabold text-white tracking-tight">
+              Account & Subscription Settings
+            </h1>
+            <p className="text-sm text-slate-400 mt-0.5">
+              Manage your company profile, billing subscription, and tier
+              features.
+            </p>
           </div>
         </div>
 
@@ -298,10 +338,10 @@ export default function SettingsPage() {
                   isExpired
                     ? 'bg-rose-950/80 text-rose-400 border-rose-800/60'
                     : isPaymentPending
-                    ? 'bg-amber-950/80 text-amber-400 border-amber-800/60'
-                    : cancelAtPeriodEnd
-                    ? 'bg-amber-950/80 text-amber-400 border-amber-800/60'
-                    : 'bg-blue-950 text-blue-400 border-blue-800/60'
+                      ? 'bg-amber-950/80 text-amber-400 border-amber-800/60'
+                      : cancelAtPeriodEnd
+                        ? 'bg-amber-950/80 text-amber-400 border-amber-800/60'
+                        : 'bg-blue-950 text-blue-400 border-blue-800/60'
                 }`}
               >
                 {isExpired ? (
@@ -315,12 +355,12 @@ export default function SettingsPage() {
                   {isExpired
                     ? 'Subscription Inactive'
                     : isPaymentPending
-                    ? 'Checkout / Payment Pending'
-                    : cancelAtPeriodEnd
-                    ? 'Subscription Canceling (Active until end of period)'
-                    : isFreeTier
-                    ? 'Active Free Plan'
-                    : 'Active Subscription'}
+                      ? 'Checkout / Payment Pending'
+                      : cancelAtPeriodEnd
+                        ? 'Subscription Canceling (Active until end of period)'
+                        : isFreeTier
+                          ? 'Active Free Plan'
+                          : 'Active Subscription'}
                 </span>
               </span>
 
@@ -331,25 +371,31 @@ export default function SettingsPage() {
                 {isExpired
                   ? 'Your subscription is inactive. Select a plan to activate or renew access.'
                   : isPaymentPending
-                  ? `Checkout for ${tierInfo.label} was started but not completed. Finish checkout or switch plans.`
-                  : cancelAtPeriodEnd
-                  ? 'Your subscription will not auto-renew at the end of the current billing cycle.'
-                  : isFreeTier
-                  ? `No credit card required. Covers up to ${profile?.maxWorkers || 2} active workers.`
-                  : `Covers up to ${isEnterpriseTier ? 'Unlimited' : profile?.maxWorkers || 10} active workers.`}
+                    ? `Checkout for ${tierInfo.label} was started but not completed. Finish checkout or switch plans.`
+                    : cancelAtPeriodEnd
+                      ? 'Your subscription will not auto-renew at the end of the current billing cycle.'
+                      : isFreeTier
+                        ? `No credit card required. Covers up to ${profile?.maxWorkers || 2} active workers.`
+                        : `Covers up to ${isEnterpriseTier ? 'Unlimited' : profile?.maxWorkers || 10} active workers.`}
               </p>
             </div>
 
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-              {!isFreeTier && (
-                cancelAtPeriodEnd && !isExpired ? (
+              {!isFreeTier &&
+                (cancelAtPeriodEnd && !isExpired ? (
                   <button
                     onClick={() => handleToggleSubscription('resume')}
                     disabled={updatingSubscription}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${updatingSubscription ? 'animate-spin' : ''}`} />
-                    <span>{updatingSubscription ? 'Resuming...' : 'Resume Subscription'}</span>
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${updatingSubscription ? 'animate-spin' : ''}`}
+                    />
+                    <span>
+                      {updatingSubscription
+                        ? 'Resuming...'
+                        : 'Resume Subscription'}
+                    </span>
                   </button>
                 ) : !isExpired && !isPaymentPending ? (
                   <button
@@ -358,17 +404,22 @@ export default function SettingsPage() {
                     className="bg-slate-800 hover:bg-rose-950/50 hover:text-rose-400 border border-slate-700 hover:border-rose-800/80 text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5 text-rose-400" />
-                    <span>{updatingSubscription ? 'Canceling...' : 'Cancel Subscription'}</span>
+                    <span>
+                      {updatingSubscription
+                        ? 'Canceling...'
+                        : 'Cancel Subscription'}
+                    </span>
                   </button>
                 ) : (
                   <button
-                    onClick={() => router.push(`/signup${tierInfo.signupQuery}`)}
+                    onClick={() =>
+                      router.push(`/signup${tierInfo.signupQuery}`)
+                    }
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20 cursor-pointer"
                   >
                     {isPaymentPending ? 'Complete Checkout' : 'Renew Plan'}
                   </button>
-                )
-              )}
+                ))}
 
               <button
                 onClick={() => router.push('/signup')}
@@ -418,7 +469,9 @@ export default function SettingsPage() {
                   <span>Company name updated successfully!</span>
                 </span>
               ) : (
-                <span className="text-xs text-slate-500">Appears on public clearance links and export reports.</span>
+                <span className="text-xs text-slate-500">
+                  Appears on public clearance links and export reports.
+                </span>
               )}
 
               <button
@@ -432,7 +485,6 @@ export default function SettingsPage() {
             </div>
           </form>
         </div>
-
       </main>
     </div>
   );
