@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
+import { getAuth } from 'firebase-admin/auth';
 import { Resend } from 'resend';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,13 @@ interface NormalizedCertificate {
   label: string;
   certNumber: string;
   expDateRaw: unknown;
+}
+
+interface ExpiringWorkerItem {
+  name: string;
+  cardType: string;
+  certNumber: string;
+  expDate: string;
 }
 
 function getSafeTimeZone(userData: FirebaseFirestore.DocumentData): string {
@@ -127,16 +135,31 @@ function getWorkerCertificates(
   if (Array.isArray(worker.certificates) && worker.certificates.length > 0) {
     return worker.certificates.map((cert: any, idx: number) => ({
       label:
-        typeof cert?.label === 'string' && cert.label.trim()
-          ? cert.label.trim()
-          : `Certificate #${idx + 1}`,
+        (typeof cert?.label === 'string' && cert.label.trim()) ||
+        (typeof cert?.name === 'string' && cert.name.trim()) ||
+        (typeof cert?.type === 'string' && cert.type.trim()) ||
+        `Certificate #${idx + 1}`,
       certNumber:
-        typeof cert?.certNumber === 'string' ? cert.certNumber.trim() : '',
-      expDateRaw: cert?.expDate,
+        typeof cert?.certNumber === 'string'
+          ? cert.certNumber.trim()
+          : typeof cert?.number === 'string'
+          ? cert.number.trim()
+          : '',
+      expDateRaw:
+        cert?.expDate ??
+        cert?.expirationDate ??
+        cert?.expiresAt ??
+        cert?.expiryDate,
     }));
   }
 
-  if (worker.oshaExpDate) {
+  const fallbackExp =
+    worker.oshaExpDate ??
+    worker.expDate ??
+    worker.expirationDate ??
+    worker.expiresAt;
+
+  if (fallbackExp) {
     const legacyCertNum =
       typeof worker.oshaCertNumber === 'string' &&
       worker.oshaCertNumber.trim() &&
@@ -151,7 +174,7 @@ function getWorkerCertificates(
             ? worker.cardType.trim()
             : 'Primary Credential',
         certNumber: legacyCertNum,
-        expDateRaw: worker.oshaExpDate,
+        expDateRaw: fallbackExp,
       },
     ];
   }
@@ -171,8 +194,11 @@ async function getCompanyRecipients(
   const recipientSet = new Set<string>();
 
   const addEmail = (val: unknown) => {
-    if (typeof val === 'string' && val.trim()) {
-      recipientSet.add(val.trim().toLowerCase());
+    if (typeof val === 'string') {
+      const cleaned = val.trim().toLowerCase();
+      if (cleaned && cleaned.includes('@')) {
+        recipientSet.add(cleaned);
+      }
     }
   };
 
@@ -203,18 +229,31 @@ async function getCompanyRecipients(
     }
   }
 
+  if (recipientSet.size === 0) {
+    try {
+      const authUser = await getAuth().getUser(userId);
+      addEmail(authUser.email);
+    } catch {
+      // User may not exist in Firebase Auth
+    }
+  }
+
   return Array.from(recipientSet);
 }
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (
+    !process.env.CRON_SECRET ||
+    authHeader !== `Bearer ${process.env.CRON_SECRET}`
+  ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   try {
     const usersSnapshot = await adminDb.collection('users').get();
     let emailsSent = 0;
+    const errors: string[] = [];
 
     const now = new Date();
     const msPerDay = 1000 * 60 * 60 * 24;
@@ -234,7 +273,10 @@ export async function GET(request: Request) {
         usersSnapshot.docs
       );
 
-      if (recipients.length === 0) continue;
+      if (recipients.length === 0) {
+        console.warn(`No valid recipients found for user ${userId}`);
+        continue;
+      }
 
       const workersSnapshot = await adminDb
         .collection('users')
@@ -242,30 +284,12 @@ export async function GET(request: Request) {
         .collection('workers')
         .get();
 
-      const expiringWorkers30Days: Array<{
-        name: string;
-        cardType: string;
-        certNumber: string;
-        expDate: string;
-      }> = [];
-      const expiringWorkers15Days: Array<{
-        name: string;
-        cardType: string;
-        certNumber: string;
-        expDate: string;
-      }> = [];
-      const expiringWorkers7Days: Array<{
-        name: string;
-        cardType: string;
-        certNumber: string;
-        expDate: string;
-      }> = [];
-      const expiringWorkers1Day: Array<{
-        name: string;
-        cardType: string;
-        certNumber: string;
-        expDate: string;
-      }> = [];
+      const expiringByMilestone: Record<number, ExpiringWorkerItem[]> = {
+        30: [],
+        15: [],
+        7: [],
+        1: [],
+      };
 
       workersSnapshot.forEach((workerDoc) => {
         const worker = workerDoc.data();
@@ -282,27 +306,17 @@ export async function GET(request: Request) {
 
           if (!allowedMilestones.includes(daysRemaining)) continue;
 
-          const item = {
+          expiringByMilestone[daysRemaining].push({
             name: worker.name || 'Unnamed Worker',
             cardType: cert.label,
             certNumber: cert.certNumber,
             expDate: formatExpDateForEmail(cert.expDateRaw, userTimeZone),
-          };
-
-          if (daysRemaining === 30) expiringWorkers30Days.push(item);
-          if (daysRemaining === 15) expiringWorkers15Days.push(item);
-          if (daysRemaining === 7) expiringWorkers7Days.push(item);
-          if (daysRemaining === 1) expiringWorkers1Day.push(item);
+          });
         }
       });
 
       const sendAlertEmail = async (
-        workers: Array<{
-          name: string;
-          cardType: string;
-          certNumber: string;
-          expDate: string;
-        }>,
+        workers: ExpiringWorkerItem[],
         timeframeText: string,
         subjectPrefix: string,
         isUrgent = false
@@ -324,62 +338,65 @@ export async function GET(request: Request) {
           ? `This is a final reminder that the following worker certification(s) expire in <strong>${timeframeText}</strong>:`
           : `This is an automated reminder that the following worker certification(s) are scheduled to expire in <strong>${timeframeText}</strong>:`;
 
-        const { error } = await resend.emails.send({
-          from: FROM_EMAIL,
-          to: recipients,
-          subject: `${subjectPrefix} ${workers.length} worker credential(s) expiring in ${timeframeText}`,
-          html: `
-            <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 600px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-              <h2 style="color: #1e293b; margin-top: 0;">${headingText}</h2>
-              <p>Hello <strong>${companyName}</strong>,</p>
-              <p>${introText}</p>
-              <ul style="background-color: #f8fafc; padding: 16px 24px; border-radius: 6px; border: 1px solid #cbd5e1;">
-                ${listHtml}
-              </ul>
-              <p style="margin-top: 20px; font-size: 13px; color: #334155;">
-                Please sign in to TradePass${
-                  userEmail ? ` (${userEmail})` : ''
-                } whenever you're ready to review and update worker certifications.
-              </p>
-            </div>
-          `,
-        });
+        for (const recipient of recipients) {
+          const { error } = await resend.emails.send({
+            from: FROM_EMAIL,
+            to: recipient,
+            subject: `${subjectPrefix} ${workers.length} worker credential(s) expiring in ${timeframeText}`,
+            html: `
+              <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 600px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                <h2 style="color: #1e293b; margin-top: 0;">${headingText}</h2>
+                <p>Hello <strong>${companyName}</strong>,</p>
+                <p>${introText}</p>
+                <ul style="background-color: #f8fafc; padding: 16px 24px; border-radius: 6px; border: 1px solid #cbd5e1;">
+                  ${listHtml}
+                </ul>
+                <p style="margin-top: 20px; font-size: 13px; color: #334155;">
+                  Please sign in to TradePass${
+                    userEmail ? ` (${userEmail})` : ''
+                  } whenever you're ready to review and update worker certifications.
+                </p>
+              </div>
+            `,
+          });
 
-        if (error) {
-          console.error(`Resend error for ${recipients.join(', ')}:`, error);
-          throw new Error(error.message);
+          if (error) {
+            const msg = `Resend error for ${recipient}: ${error.message}`;
+            console.error(msg, error);
+            errors.push(msg);
+          } else {
+            emailsSent++;
+          }
         }
-
-        emailsSent++;
       };
 
-      if (expiringWorkers30Days.length > 0) {
+      if (expiringByMilestone[30].length > 0) {
         await sendAlertEmail(
-          expiringWorkers30Days,
+          expiringByMilestone[30],
           '30 days',
           '[AUTOMATED NOTICE - 30 DAYS]',
           false
         );
       }
-      if (expiringWorkers15Days.length > 0) {
+      if (expiringByMilestone[15].length > 0) {
         await sendAlertEmail(
-          expiringWorkers15Days,
+          expiringByMilestone[15],
           '15 days',
           '[AUTOMATED REMINDER - 15 DAYS]',
           false
         );
       }
-      if (expiringWorkers7Days.length > 0) {
+      if (expiringByMilestone[7].length > 0) {
         await sendAlertEmail(
-          expiringWorkers7Days,
+          expiringByMilestone[7],
           '7 days',
           '[REMINDER - 7 DAYS]',
           false
         );
       }
-      if (expiringWorkers1Day.length > 0) {
+      if (expiringByMilestone[1].length > 0) {
         await sendAlertEmail(
-          expiringWorkers1Day,
+          expiringByMilestone[1],
           '24 hours',
           '[URGENT - 1 DAY]',
           true
@@ -387,7 +404,7 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ success: true, emailsSent });
+    return NextResponse.json({ success: true, emailsSent, errors });
   } catch (error: any) {
     console.error('Cron job error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
