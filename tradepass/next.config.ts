@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['firebase-admin', "jose", "jwks-rsa"],
+  /* config options here */
   turbopack: {
     rules: {
       "*.css": {
