@@ -15,11 +15,20 @@ interface UserProfile {
   planTier?: string;
 }
 
+const formatPlanTier = (tier?: string) => {
+  const normalized = (tier || '').trim().toLowerCase();
+  if (normalized.includes('enterprise')) return 'Multi-Crew Enterprise';
+  if (normalized.includes('pro')) return 'Crew Pro';
+  if (normalized.includes('standard')) return 'Standard Crew';
+  return 'Standard Crew';
+};
+
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -37,17 +46,24 @@ export default function Header() {
   useEffect(() => {
     if (!user) {
       setProfile(null);
+      setProfileLoaded(true);
       return;
     }
 
+    setProfileLoaded(false);
     const userDocRef = doc(db, 'users', user.uid);
-    const unsubscribe = onSnapshot(userDocRef, (snapshot) => {
-      if (snapshot.exists()) {
-        setProfile(snapshot.data() as UserProfile);
-      } else {
+    const unsubscribe = onSnapshot(
+      userDocRef,
+      (snapshot) => {
+        setProfile(snapshot.exists() ? (snapshot.data() as UserProfile) : null);
+        setProfileLoaded(true);
+      },
+      (err) => {
+        console.error('Error fetching user profile:', err);
         setProfile(null);
+        setProfileLoaded(true);
       }
-    });
+    );
 
     return () => unsubscribe();
   }, [user]);
@@ -67,6 +83,7 @@ export default function Header() {
     try {
       setSigningOut(true);
       setProfile(null);
+      setProfileLoaded(false);
       setMobileMenuOpen(false);
       await signOut(auth);
       router.push('/login');
@@ -87,16 +104,15 @@ export default function Header() {
 
   if (isAuthPage) return null;
 
-  const rawTier = (profile?.planTier || 'Standard Crew').toLowerCase();
-  const isStandardTier = rawTier.includes('standard');
-  const isEnterpriseTier = rawTier.includes('enterprise');
-  const planTierDisplay = isEnterpriseTier ? 'Multi-Crew Enterprise' : isStandardTier ? 'Standard Crew' : 'Crew Pro';
+  const planTierDisplay = !profileLoaded
+    ? 'Loading plan...'
+    : formatPlanTier(profile?.planTier);
   const userInitials = getInitials(profile?.companyName || user?.displayName, user?.email);
 
   return (
     <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-2">
-        
+
         {/* Brand Logo & Dynamic Plan Badge */}
         <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
           {isHomePage ? (
@@ -109,10 +125,10 @@ export default function Header() {
               aria-label="Scroll to top"
             >
               <div className="relative w-36 sm:w-52 h-12 sm:h-16 flex items-center justify-center">
-                <Image 
-                  src="/TradePass-logo.png" 
-                  alt="TradePass Logo" 
-                  width={220} 
+                <Image
+                  src="/TradePass-logo.png"
+                  alt="TradePass Logo"
+                  width={220}
                   height={70}
                   className="object-contain w-full h-full"
                   priority
@@ -120,12 +136,12 @@ export default function Header() {
               </div>
             </button>
           ) : (
-            <Link href={user ? "/dashboard" : "/"} className="flex items-center shrink-0">
+            <Link href={user ? '/dashboard' : '/'} className="flex items-center shrink-0">
               <div className="relative w-36 sm:w-52 h-12 sm:h-16 flex items-center justify-center">
-                <Image 
-                  src="/TradePass-logo.png" 
-                  alt="TradePass Logo" 
-                  width={220} 
+                <Image
+                  src="/TradePass-logo.png"
+                  alt="TradePass Logo"
+                  width={220}
                   height={70}
                   className="object-contain w-full h-full"
                   priority
@@ -134,7 +150,7 @@ export default function Header() {
             </Link>
           )}
 
-          {isDashboard && (
+          {isDashboard && profileLoaded && (
             <span className="hidden sm:inline-block bg-blue-950 text-blue-400 border border-blue-800/60 text-xs px-2.5 py-1 rounded-full font-semibold truncate">
               {planTierDisplay}
             </span>
@@ -164,7 +180,7 @@ export default function Header() {
         <div className="hidden md:flex items-center space-x-3">
           {isDashboard ? (
             <>
-              <button 
+              <button
                 onClick={handleCopyPublicLink}
                 className="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-800 transition cursor-pointer"
               >
@@ -176,7 +192,7 @@ export default function Header() {
                 {userInitials}
               </div>
 
-              <Link 
+              <Link
                 href="/settings"
                 className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center space-x-2 transition"
               >
@@ -184,7 +200,7 @@ export default function Header() {
                 <span>Settings</span>
               </Link>
 
-              <button 
+              <button
                 onClick={handleSignOut}
                 disabled={signingOut}
                 className="bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-900/50 text-slate-300 hover:text-rose-300 font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
@@ -195,13 +211,13 @@ export default function Header() {
             </>
           ) : (
             <>
-              <Link 
+              <Link
                 href="/login"
                 className="text-sm font-medium text-slate-300 hover:text-white transition px-2 py-1"
               >
                 Log In
               </Link>
-              <Link 
+              <Link
                 href="/signup"
                 className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-lg shadow-blue-600/20 transition whitespace-nowrap"
               >
@@ -262,7 +278,7 @@ export default function Header() {
                   </span>
                 </div>
 
-                <button 
+                <button
                   onClick={handleCopyPublicLink}
                   tabIndex={mobileMenuOpen ? 0 : -1}
                   className="w-full flex items-center justify-center space-x-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-800 transition cursor-pointer"
@@ -272,7 +288,7 @@ export default function Header() {
                 </button>
 
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <Link 
+                  <Link
                     href="/settings"
                     onClick={() => setMobileMenuOpen(false)}
                     tabIndex={mobileMenuOpen ? 0 : -1}
@@ -282,7 +298,7 @@ export default function Header() {
                     <span>Settings</span>
                   </Link>
 
-                  <button 
+                  <button
                     onClick={handleSignOut}
                     disabled={signingOut}
                     tabIndex={mobileMenuOpen ? 0 : -1}
@@ -298,25 +314,24 @@ export default function Header() {
                 <nav className="flex flex-col space-y-2 text-sm font-medium text-slate-300" aria-label="Mobile Navigation">
                   {isHomePage ? (
                     <>
-                      <a 
-                        href="#how-it-works" 
+                      <a
+                        href="#how-it-works"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
                       >
                         How It Works
                       </a>
-                     
-                      <a 
-                        href="#pricing" 
+                      <a
+                        href="#pricing"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
                       >
                         Pricing
                       </a>
-                      <a 
-                        href="#contact" 
+                      <a
+                        href="#contact"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
@@ -326,25 +341,24 @@ export default function Header() {
                     </>
                   ) : (
                     <>
-                      <Link 
-                        href="/#how-it-works" 
+                      <Link
+                        href="/#how-it-works"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
                       >
                         How It Works
                       </Link>
-                      
-                      <Link 
-                        href="/#pricing" 
+                      <Link
+                        href="/#pricing"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
                       >
                         Pricing
                       </Link>
-                      <Link 
-                        href="/#contact" 
+                      <Link
+                        href="/#contact"
                         onClick={() => setMobileMenuOpen(false)}
                         tabIndex={mobileMenuOpen ? 0 : -1}
                         className="py-2 px-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
@@ -356,7 +370,7 @@ export default function Header() {
                 </nav>
 
                 <div className="pt-3 border-t border-slate-800 flex flex-col space-y-2.5">
-                  <Link 
+                  <Link
                     href="/login"
                     onClick={() => setMobileMenuOpen(false)}
                     tabIndex={mobileMenuOpen ? 0 : -1}
@@ -364,7 +378,7 @@ export default function Header() {
                   >
                     Log In
                   </Link>
-                  <Link 
+                  <Link
                     href="/signup"
                     onClick={() => setMobileMenuOpen(false)}
                     tabIndex={mobileMenuOpen ? 0 : -1}
