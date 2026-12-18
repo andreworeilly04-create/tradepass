@@ -20,7 +20,8 @@ const formatPlanTier = (tier?: string) => {
   if (normalized.includes('enterprise')) return 'Multi-Crew Enterprise';
   if (normalized.includes('pro')) return 'Crew Pro';
   if (normalized.includes('standard')) return 'Standard Crew';
-  return 'Standard Crew';
+  if (normalized.includes('free')) return 'Free Plan';
+  return 'Free Plan';
 };
 
 export default function Header() {
