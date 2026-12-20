@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app'; // Note: or 'firebase-admin/app' depending on version
 import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from "firebase-admin/auth"
 
 // If you are using standard Next.js / Firebase service account environment variables:
 const serviceAccount = {
@@ -15,3 +16,4 @@ if (!getApps().length) {
 }
 
 export const adminDb = getFirestore();
+export const adminAuth = getAuth();

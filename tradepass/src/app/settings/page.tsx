@@ -12,9 +12,11 @@ import {
   RefreshCw,
   XCircle,
   X,
+  Trash2,
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { signOut } from 'firebase/auth';
+import { auth, db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 
 interface UserProfile {
@@ -132,6 +134,12 @@ export default function SettingsPage() {
   const [savingCompany, setSavingCompany] = useState(false);
   const [companySaveSuccess, setCompanySaveSuccess] = useState(false);
   const [updatingSubscription, setUpdatingSubscription] = useState(false);
+
+  // Delete account state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [notification, setNotification] = useState<NotificationState | null>(
     null
@@ -260,6 +268,35 @@ export default function SettingsPage() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+
+    try {
+      setDeleteError(null);
+      setDeletingAccount(true);
+
+      const idToken = await user.getIdToken();
+      const response = await fetch('/api/delete-account', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to delete account.');
+      }
+
+      await signOut(auth);
+      router.push('/');
+    } catch (err: any) {
+      console.error('Error deleting account:', err);
+      setDeleteError(err.message || 'Something went wrong. Please try again.');
+      setDeletingAccount(false);
+    }
+  };
+
   const tierInfo = resolveTierInfo(profile?.planTier);
   const isFreeTier = tierInfo.isFree;
   const isEnterpriseTier = tierInfo.isEnterprise;
@@ -274,6 +311,12 @@ export default function SettingsPage() {
   const isExpired =
     !isFreeTier &&
     (subscriptionStatus === 'expired' || subscriptionStatus === 'canceled');
+
+  // Block account deletion if they have an active/trialing paid plan that isn't canceled yet
+  const mustCancelFirst =
+    !isFreeTier &&
+    (subscriptionStatus === 'active' || subscriptionStatus === 'trialing') &&
+    !cancelAtPeriodEnd;
 
   if (loading) {
     return (
@@ -431,7 +474,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl mb-8">
           <h3 className="text-lg font-bold text-white mb-4 flex items-center space-x-2">
             <Building className="w-5 h-5 text-blue-400" />
             <span>Company Profile</span>
@@ -485,7 +528,102 @@ export default function SettingsPage() {
             </div>
           </form>
         </div>
+
+        {/* Danger Zone */}
+        <div className="bg-rose-950/20 border border-rose-900/60 rounded-2xl p-6 shadow-xl">
+          <h3 className="text-lg font-bold text-rose-400 mb-1 flex items-center space-x-2">
+            <AlertTriangle className="w-5 h-5" />
+            <span>Danger Zone</span>
+          </h3>
+          <p className="text-sm text-slate-400 mb-4">
+            Permanently delete your account, crew records, certificates, and
+            disable your public GC passport link. This action cannot be undone.
+          </p>
+
+          {mustCancelFirst && (
+            <div className="mb-4 p-3 rounded-xl bg-amber-950/50 border border-amber-800/60 text-amber-300 text-xs flex items-center space-x-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-400" />
+              <span>
+                Please cancel your active subscription above before deleting
+                your account so you aren&apos;t billed again.
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={mustCancelFirst}
+            onClick={() => {
+              setDeleteError(null);
+              setDeleteConfirmText('');
+              setDeleteModalOpen(true);
+            }}
+            className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-rose-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Delete Account</span>
+          </button>
+        </div>
       </main>
+
+      {/* Delete Confirmation Modal */}
+      {deleteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-lg font-bold text-white">
+                Delete your account?
+              </h4>
+              <button
+                onClick={() => setDeleteModalOpen(false)}
+                disabled={deletingAccount}
+                className="text-slate-400 hover:text-white transition p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-400 mb-4">
+              This will permanently remove your TradePass account, all crew
+              credentials, and disable your public passport link. Type{' '}
+              <strong className="text-white">DELETE</strong> below to confirm.
+            </p>
+
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-rose-500 transition mb-4"
+            />
+
+            {deleteError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmText !== 'DELETE' || deletingAccount}
+                onClick={handleDeleteAccount}
+                className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {deletingAccount ? 'Deleting...' : 'Permanently Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
