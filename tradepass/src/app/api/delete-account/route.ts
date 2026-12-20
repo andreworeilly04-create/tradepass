@@ -13,24 +13,34 @@ export async function POST(req: Request) {
     const decoded = await adminAuth.verifyIdToken(idToken);
     const uid = decoded.uid;
 
-    // 2. Check that the user does not have an active subscription
+    // 2. Check for an active, non-canceling paid subscription
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
 
     if (userSnap.exists) {
-      const userData = userSnap.data();
-      const status = userData?.subscriptionStatus; // e.g. "active" | "trialing" | "canceled" | "free"
+      const userData = userSnap.data() || {};
+      const status = userData.subscriptionStatus;
+      const planTier = String(userData.planTier || "").toLowerCase();
+      const isFreePlan = !planTier || planTier.includes("free");
+      const cancelAtPeriodEnd = Boolean(userData.cancelAtPeriodEnd);
 
-      if (status === "active" || status === "trialing") {
+      const hasUnCanceledPaidSub =
+        !isFreePlan &&
+        (status === "active" || status === "trialing") &&
+        !cancelAtPeriodEnd;
+
+      if (hasUnCanceledPaidSub) {
         return NextResponse.json(
-          { error: "Please cancel your active subscription in Billing before deleting your account." },
+          {
+            error:
+              "Please cancel your active subscription in Billing before deleting your account.",
+          },
           { status: 400 }
         );
       }
     }
 
-    // 3. Recursively delete user document and all nested subcollections (workers, certs, etc.)
-    // Note: Adjust if you store workers/certs in top-level collections instead.
+    // 3. Recursively delete user document and nested subcollections
     await adminDb.recursiveDelete(userRef);
 
     // 4. Delete the Firebase Auth user
