@@ -1,5 +1,47 @@
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+
+async function cancelUserStripeSubscriptions(userData: Record<string, any>) {
+  const subscriptionIds = new Set<string>();
+
+  // 1. Check the saved subscriptionId directly
+  if (typeof userData.subscriptionId === "string" && userData.subscriptionId) {
+    subscriptionIds.add(userData.subscriptionId);
+  }
+
+  // 2. Fallback: look up any non-canceled subscriptions by Stripe Customer ID
+  const customerId =
+    userData.stripeCustomerId || userData.customerId || userData.stripeId;
+
+  if (typeof customerId === "string" && customerId) {
+    const subs = await stripe.subscriptions.list({
+      customer: customerId,
+      status: "all",
+      limit: 20,
+    });
+
+    for (const sub of subs.data) {
+      if (sub.status !== "canceled") {
+        subscriptionIds.add(sub.id);
+      }
+    }
+  }
+
+  // 3. Immediately cancel each subscription so it leaves the Active tab
+  for (const subId of subscriptionIds) {
+    try {
+      await stripe.subscriptions.cancel(subId);
+    } catch (stripeErr: any) {
+      // Ignore if already deleted/canceled in Stripe
+      if (stripeErr?.code !== "resource_missing") {
+        throw stripeErr;
+      }
+    }
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -13,34 +55,27 @@ export async function POST(req: Request) {
     const decoded = await adminAuth.verifyIdToken(idToken);
     const uid = decoded.uid;
 
-    // 2. Check for an active, non-canceling paid subscription
+    // 2. Cancel Stripe subscriptions first (fail safe if Stripe errors)
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
 
     if (userSnap.exists) {
       const userData = userSnap.data() || {};
-      const status = userData.subscriptionStatus;
-      const planTier = String(userData.planTier || "").toLowerCase();
-      const isFreePlan = !planTier || planTier.includes("free");
-      const cancelAtPeriodEnd = Boolean(userData.cancelAtPeriodEnd);
-
-      const hasUnCanceledPaidSub =
-        !isFreePlan &&
-        (status === "active" || status === "trialing") &&
-        !cancelAtPeriodEnd;
-
-      if (hasUnCanceledPaidSub) {
+      try {
+        await cancelUserStripeSubscriptions(userData);
+      } catch (stripeErr) {
+        console.error("Stripe cancel error:", stripeErr);
         return NextResponse.json(
           {
             error:
-              "Please cancel your active subscription in Billing before deleting your account.",
+              "Could not cancel your Stripe subscription. Account was not deleted.",
           },
-          { status: 400 }
+          { status: 502 }
         );
       }
     }
 
-    // 3. Recursively delete user document and nested subcollections
+    // 3. Recursively delete user document and all nested subcollections
     await adminDb.recursiveDelete(userRef);
 
     // 4. Delete the Firebase Auth user

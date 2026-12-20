@@ -312,12 +312,6 @@ export default function SettingsPage() {
     !isFreeTier &&
     (subscriptionStatus === 'expired' || subscriptionStatus === 'canceled');
 
-  // Block account deletion if they have an active/trialing paid plan that isn't canceled yet
-  const mustCancelFirst =
-    !isFreeTier &&
-    (subscriptionStatus === 'active' || subscriptionStatus === 'trialing') &&
-    !cancelAtPeriodEnd;
-
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 font-sans">
@@ -537,28 +531,19 @@ export default function SettingsPage() {
           </h3>
           <p className="text-sm text-slate-400 mb-4">
             Permanently delete your account, crew records, certificates, and
-            disable your public GC passport link. This action cannot be undone.
+            disable your public GC passport link. Any active subscription will
+            be canceled immediately to stop future billing. This action cannot
+            be undone.
           </p>
-
-          {mustCancelFirst && (
-            <div className="mb-4 p-3 rounded-xl bg-amber-950/50 border border-amber-800/60 text-amber-300 text-xs flex items-center space-x-2">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-400" />
-              <span>
-                Please cancel your active subscription above before deleting
-                your account so you aren&apos;t billed again.
-              </span>
-            </div>
-          )}
 
           <button
             type="button"
-            disabled={mustCancelFirst}
             onClick={() => {
               setDeleteError(null);
               setDeleteConfirmText('');
               setDeleteModalOpen(true);
             }}
-            className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-rose-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-rose-600/20 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             <span>Delete Account</span>
@@ -585,7 +570,8 @@ export default function SettingsPage() {
 
             <p className="text-sm text-slate-400 mb-4">
               This will permanently remove your TradePass account, all crew
-              credentials, and disable your public passport link. Type{' '}
+              credentials, disable your public passport link, and immediately
+              cancel any active subscription. Type{' '}
               <strong className="text-white">DELETE</strong> below to confirm.
             </p>
 
